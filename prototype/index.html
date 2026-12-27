@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orca TV · Интерактивный макет</title>
+<!-- CC0 illustrations from CleanYourTV themes/prismui and themes/twilight (Khushmansingh). -->
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#030609;color:white;font:1.4vw Arial,sans-serif;height:100dvh;display:grid;place-items:center}
+main{width:min(100vw,177.777vh);aspect-ratio:16/9;position:relative;overflow:hidden;container-type:inline-size;background:#080d13}
+#art{position:absolute;inset:0 0 auto auto;width:72%;height:72%;object-fit:cover;filter:brightness(1.17)}
+#shade{position:absolute;inset:0;background:linear-gradient(0deg,#080d13 28%,transparent 55%,transparent 84%,#050b13aa),linear-gradient(90deg,#080d13 28%,transparent 63%)}
+header,section,footer{position:absolute;left:5%;right:5%}
+header,footer,.row,button,.flex{display:flex;align-items:center;gap:1cqw}
+header{top:5%;font-size:1.35cqw;text-shadow:0 1px 5px #000}
+svg{width:1.65em;height:1.65em;flex:none}
+.brand{font-size:1.7cqw;font-weight:bold;letter-spacing:.26em;margin-right:auto;gap:.45em}
+.brand svg{width:2em}
+time{font-size:1.9cqw;font-weight:600;margin-left:1cqw}
+#hero{top:18%}
+small{font-size:1cqw;font-weight:bold;letter-spacing:.17em;color:#81f1df;text-transform:uppercase}
+h1{font-size:5.7cqw;line-height:1.1;margin:.7cqw 0 1cqw;letter-spacing:-.05em}
+#meta{font-size:1.28cqw;color:#e3e7ed}
+#meta b{color:#ffd282}
+#meta span{font-size:1cqw;border:1px solid #ffffff66;padding:.1em .35em;border-radius:.28em}
+#progress{width:21cqw;height:.32cqw;background:#ffffff42;border-radius:1em;margin:1.9cqw 0 .65cqw;overflow:hidden}
+#progress div{background:#75efdb;height:100%}
+#hint{font-size:1.18cqw;color:#c3ced8}
+#actions{top:48%}
+button{color:white;background:#202733;border:0;border-radius:.9cqw;justify-content:center;cursor:pointer;font:bold 1.25cqw Arial,sans-serif;height:4cqw;padding:0 1.6cqw;gap:.65cqw;outline:none}
+button svg{width:1.5em;height:1.5em}
+button:focus{outline:.2cqw solid #fff;outline-offset:.26cqw;box-shadow:0 0 1.7cqw #76ead444}
+button:hover{filter:brightness(1.22)}
+#actions button:first-child{background:#74efda;color:#06201d}
+#apps{top:60%}
+#apps button{flex:1;padding:0;height:5.4cqw;font-size:1.32cqw;background:linear-gradient(125deg,#222d38,#141c26);border:1px solid #ffffff15}
+#apps button:first-child{font-size:2cqw;letter-spacing:-.06em;gap:0}
+#apps button:nth-child(2){font-size:1.42cqw;letter-spacing:-.05em;gap:.25em}
+#apps button:last-child{flex:.54}
+#shelf{top:73%}
+h2{font-size:1.5cqw;margin:0 0 1cqw}
+#films button{flex:1;height:8.6cqw;position:relative;overflow:hidden;justify-content:flex-start;align-items:flex-end;padding:1cqw;background-size:cover;background-position:center;text-shadow:0 1px 4px #000}
+footer{bottom:2.6%;font-size:1.02cqw;color:#aab8c6;justify-content:space-between}
+#panel{position:absolute;inset:0;background:#050914ac;display:flex;justify-content:flex-end}
+#panel[hidden]{display:none}
+aside{background:#101923f7;width:39%;padding:4cqw;display:flex;flex-direction:column;gap:1cqw}
+aside h2{font-size:2.5cqw;margin:.6cqw 0}
+aside p{font-size:1.35cqw;line-height:1.55;color:#d4deea;margin:0 0 1cqw;white-space:pre-line}
+aside button{justify-content:flex-start}
+aside button:last-child{margin-top:auto}
+aside button:focus{background:#74efda;color:#06201d}
+</style>
+<main>
+<img id="art" alt=""><div id="shade"></div>
+<header><div class="brand flex"><svg viewBox="0 0 60 40"><path fill="#79f0db" d="M1 31Q14 29 24 11Q29 2 45 2Q35 10 39 22Q45 32 59 32Q39 38 25 29Q15 35 1 31"/></svg>ORCA</div>
+<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6"><path d="M5 18a4 4 0 010-8 6 6 0 0112 1 3.5 3.5 0 010 7Z"/></svg>−7°　
+<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6"><path d="M2 11L12 3 22 11M5 9V21H10V15H14V21H19V9"/></svg>23°<time>21:45</time></header>
+<section id="hero"><small id="label"></small><h1></h1><div id="meta" class="flex"></div><div id="progress"><div></div></div><div id="hint"></div></section>
+<section class="row" id="actions"></section>
+<section class="row" id="apps"></section>
+<section id="shelf"><h2>Недавно добавлено</h2><div class="row" id="films"></div></section>
+<footer><span>← ↑ ↓ →　Выбор　　 OK　Открыть　　 Esc　Назад</span><span>Демо · вымышленные данные</span></footer>
+<div id="panel" hidden><aside role="dialog" aria-modal="true"></aside></div>
+</main>
+<script>
+const $=s=>document.querySelector(s)
+const titles=['Порог','После дождя','Лето у моря','Красный горизонт','Тишина Фудзи','За аркой']
+const files=['prismui/wallpapers/01-portal','prismui/wallpapers/03-rain-noir','twilight/wallpapers/02-coastal-train','prismui/wallpapers/02-peaks','twilight/wallpapers/01-fuji-twilight','twilight/wallpapers/03-ancient-arch']
+const images=files.map(f=>'../themes/'+f+'.jpg')
+const genres=['Фантастика','Детектив','Анимация','Приключения','Драма','Фэнтези']
+const svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>'
+const line=d=>svg('<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="'+d+'"/>')
+const play=svg('<path fill="currentColor" d="M6 3L21 12 6 21Z"/>')
+const icons=[
+'Ple<span style="color:#ffb42c">x</span>',
+svg('<rect y="4" width="24" height="16" rx="5" fill="#ff1530"/><path fill="white" d="M10 8L17 12 10 16Z"/>')+'YouTube',
+svg('<path fill="#44c5ff" d="M12 0L17 5 12 10 7 5ZM5 7V17L0 12ZM19 7L24 12 19 17 14 12ZM7 19L12 14 17 19 12 24Z"/>')+'Kodi',
+svg('<circle cx="12" cy="12" r="11" fill="#60cf69"/><path fill="#142525" d="M4 20Q7 13 12 9Q17 13 20 20Q19 14 14 8Q16 5 20 4Q17 3 12 6Q7 3 4 4Q8 5 10 8Q5 14 4 20"/>')+'Xbox',
+svg('<path fill="#afa3ff" d="M12 0Q12 12 24 12Q12 12 12 24Q12 12 0 12Q12 12 12 0"/>')+'Monet',
+line('M2 11L12 3 22 11M5 9V21H10V15H14V21H19V9')+'Дом',
+line('M12 3V16M6 10L12 16 18 10M3 17V21H21V17')]
+let movie=0,light=true,cinema=false,previous,photo=2
+const panel=$('#panel')
+function button(parent,html,fn,name){
+ const b=document.createElement('button')
+ b.innerHTML=html
+ if(name)b.setAttribute('aria-label',name)
+ b.onclick=()=>{b.focus();fn()}
+ parent.append(b)
+ return b
+}
+function hero(i){
+ movie=i
+ $('#art').src=images[i]
+ $('h1').textContent=titles[i]
+ $('h1').style.fontSize=titles[i].length>10?'4.35cqw':'5.7cqw'
+ $('#label').textContent=i?'Выбор Plex':'Продолжить просмотр'
+ $('#meta').innerHTML='<b>★ '+['8,7','8,1','7,8','8,3','7,9','8,2'][i]+'</b> '+(2026-i)+'　'+genres[i]+' <span>4K</span><span>HDR</span>'
+ $('#progress div').style.width=i?'0':'67%'
+ $('#hint').textContent=i?'1 ч 48 мин':'Осталось 47 мин'
+ $('#actions button').innerHTML=play+(i?'Смотреть':'Продолжить')
+}
+function closePanel(){
+ panel.hidden=true
+ hero(movie)
+ $('aside').replaceChildren()
+ previous?.focus()
+}
+function show(title,text,choices=[]){
+ if(panel.hidden)previous=document.activeElement
+ panel.hidden=false
+ const box=$('aside')
+ box.replaceChildren()
+ box.setAttribute('aria-label',title)
+ for(const [tag,value] of [['small','Orca TV · Демо'],['h2',title],['p',text]]){
+  const el=document.createElement(tag);el.textContent=value;box.append(el)
+ }
+ for(const [caption,fn] of choices)button(box,caption,fn)
+ button(box,'Закрыть',closePanel)
+ box.querySelector('button').focus()
+}
+function select(i){closePanel();hero(i);$('#actions button').focus()}
+function watch(){show(titles[movie],movie?'Начало фильма · 1 ч 48 мин':'Позиция 1:35:00 · осталось 47 мин',[['Открыть в Plex',()=>show('Plex','Здесь начнётся воспроизведение. В макете видеоплеер отключён.')],['Другой фильм',()=>select((movie+1)%6)]])}
+function home(){
+ show('Умный дом','Гостиная · 23 °C\nСвет '+(light?'включён':'выключен')+' · Эмби '+(cinema?'15%':'80%'),[
+ [cinema?'Вернуть свет':'Режим «Кино»',()=>{cinema=!cinema;home()}],
+ [light?'Выключить свет':'Включить свет',()=>{light=!light;home()}],
+ ['Открыть Plex',plex],['Семейный альбом',album]])
+}
+function album(){
+ $('#art').src=images[photo]
+ show('Альбом','Демонстрационные иллюстрации · '+(photo+1)+' из 6',[['Следующее фото',()=>{photo=(photo+1)%6;album()}],['Вернуть обложку',()=>{hero(movie);closePanel()}]])
+}
+function plex(){show('Plex','Моя библиотека · 6 фильмов',[['Продолжить «Порог»',()=>select(0)],['Недавно добавлено',()=>{closePanel();$('#films button').focus()}],['Мне повезёт',suggest]])}
+function suggest(){select((movie+1+Math.floor(Math.random()*5))%6)}
+function diagnostics(){show('Диагностика','Данные для примера\nWi-Fi · 5 ГГц · 4 мс\nСервер · доступен\nPlex · доступен\nОшибки декодера · 0')}
+const apps=[plex,...['YouTube','Kodi'].map(n=>()=>show(n,'Здесь откроется приложение на телевизоре.')),
+ ()=>show('Xbox','HDMI 3 · Есть сигнал',[['Переключить вход',()=>show('Xbox','Выбран HDMI 3 в деморежиме.')]]),
+ ()=>show('Monet','Чем помочь?',[['Что посмотреть?',suggest],['Проверить сеть',diagnostics],['Управление светом',home]]),home,
+ ()=>show('Загрузки','Красный горизонт · 74%\nОсталось 12 мин · 18 МБ/с\n\nЛето у моря · доступно в Plex',[['Открыть «Лето у моря»',()=>select(2)],['Диагностика',diagnostics]])]
+button($('#actions'),'',watch)
+button($('#actions'),line('M3 6H5C11 6 13 18 19 18H21M18 15L21 18 18 21M3 18H5Q8 18 10 15M14 9Q16 6 19 6H21M18 3L21 6 18 9')+'Мне повезёт',suggest)
+icons.forEach((icon,i)=>button($('#apps'),icon,apps[i],['Plex','YouTube','Kodi','Xbox','Monet','Дом','Загрузки'][i]))
+titles.slice(1).forEach((t,i)=>{
+ const b=button($('#films'),t,()=>select(i+1))
+ b.style.backgroundImage='linear-gradient(transparent 28%,#030710e8),url("'+images[i+1]+'")'
+})
+const xbox=document.querySelectorAll("#apps button")[3]
+xbox.onfocus=()=>{xbox.textContent="HDMI 3 · Xbox"}
+xbox.onblur=()=>{xbox.innerHTML=icons[3]}
+hero(0)
+$('#actions button').focus()
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'||e.key==='Backspace'){
+  e.preventDefault()
+  if(!panel.hidden)closePanel()
+  else{hero(0);$('#actions button').focus()}
+  return
+ }
+ const modal=!panel.hidden
+ if(!e.key.startsWith('Arrow')&&e.key!=='Tab')return
+ e.preventDefault()
+ const rows=modal?[...document.querySelectorAll('aside button')].map(b=>[b]):[...document.querySelectorAll('.row')].map(r=>[...r.children])
+ const y=rows.findIndex(r=>r.includes(document.activeElement))
+ if(y<0){rows[0][0].focus();return}
+ const x=rows[y].indexOf(document.activeElement)
+ if(e.key==='Tab'){
+  const all=rows.flat()
+  all[(all.indexOf(document.activeElement)+(e.shiftKey?-1:1)+all.length)%all.length].focus()
+ }else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  rows[y][x+(e.key==='ArrowLeft'?-1:1)]?.focus()
+ }else{
+  const next=rows[y+(e.key==='ArrowUp'?-1:1)]
+  const center=b=>b.offsetLeft+b.offsetWidth/2
+  const distance=b=>Math.abs(center(b)-center(rows[y][x]))
+  next?.sort((a,b)=>distance(a)-distance(b))[0].focus()
+ }
+})
+</script>
+</html>
