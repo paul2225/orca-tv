@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Orca TV · Интерактивный макет</title>
+<title>Orca TV Minimal · Интерактивный макет</title>
 <!-- CC0 illustrations from CleanYourTV themes/prismui and themes/twilight (Khushmansingh). -->
 <style>
 *{box-sizing:border-box}
@@ -49,12 +49,47 @@ aside p{font-size:1.35cqw;line-height:1.55;color:#d4deea;margin:0 0 1cqw;white-s
 aside button{justify-content:flex-start}
 aside button:last-child{margin-top:auto}
 aside button:focus{background:#74efda;color:#06201d}
+
+#art{width:100%;height:100%;filter:none}
+#shade{background:linear-gradient(0deg,#070911 0%,#080b13af 26%,transparent 64%,#090a1544),linear-gradient(90deg,#09091255,transparent 65%)}
+header{left:6.5%;right:6.5%;top:6%}
+.brand{font-size:1.28cqw}
+.brand path{fill:white}
+time{font-size:1.65cqw;font-weight:400}
+#hero{top:auto;bottom:32%;left:6.8%;text-shadow:0 .2cqw 2cqw #0008}
+small#label,#meta,footer,header>svg{display:none}
+h1{font-size:4.2cqw;letter-spacing:-.05em;margin:0 0 .65cqw}
+#hint{font-size:1.42cqw;color:#fffe}
+#progress{width:14cqw;height:.24cqw;position:absolute;top:100%;margin-top:1.1cqw}
+#progress div{background:white}
+#apps{top:76%;left:6%;right:6%;gap:1.35cqw;padding:1.15cqw 1.45cqw;border:1px solid #ffffff29;background:#ffffff16;backdrop-filter:blur(28px);border-radius:2.1cqw;box-shadow:0 1cqw 3cqw #0003}
+#apps button,#apps button:last-child{flex:1;height:7.15cqw;border-radius:1.16cqw;background:linear-gradient(150deg,#33363e,#111116);border-color:#ffffff12;transition:transform .18s}
+#apps button:focus{transform:scale(1.13);outline:.18cqw solid white;outline-offset:.15cqw;box-shadow:0 .7cqw 2cqw #0007}
+#apps button:first-child{font-size:2.7cqw}
+#apps button:nth-child(2){background:white;color:#131317;font-size:1.34cqw}
+#apps button:nth-child(3){background:linear-gradient(145deg,#38bfe8,#0068c1)}
+#apps button:nth-child(4){background:linear-gradient(145deg,#45bf45,#087528)}
+#apps button:nth-child(5){background:linear-gradient(135deg,#716afa,#ac70e9 55%,#feb39e)}
+#apps button:nth-child(6){background:linear-gradient(145deg,#ffc24a,#fa732b)}
+#apps button:nth-child(7){background:linear-gradient(145deg,#657789,#354158)}
+#apps button:nth-child(n+3) svg{width:3.3cqw;height:3.3cqw}
+#apps button:nth-child(n+3) path:not([fill=none]),#apps circle{fill:white}
+#apps button:nth-child(4) path{fill:#269c35!important}
+#actions,#shelf{opacity:0;pointer-events:none}
+#actions:focus-within,#shelf:focus-within{opacity:1;pointer-events:auto}
+#actions{top:59%;left:7%}
+#actions button:first-child,aside button:focus{background:white;color:#15151a}
+main:has(#actions :focus) #hero{bottom:45%}
+main:has(#films :focus) #apps{top:51%}
+main:has(#films :focus) #hero{bottom:57%}
+#shelf{left:7%;right:7%}
+#panel{z-index:3}
+aside{background:#121420bb;backdrop-filter:blur(36px)}
 </style>
 <main>
 <img id="art" alt=""><div id="shade"></div>
 <header><div class="brand flex"><svg viewBox="0 0 60 40"><path fill="#79f0db" d="M1 31Q14 29 24 11Q29 2 45 2Q35 10 39 22Q45 32 59 32Q39 38 25 29Q15 35 1 31"/></svg>ORCA</div>
-<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6"><path d="M5 18a4 4 0 010-8 6 6 0 0112 1 3.5 3.5 0 010 7Z"/></svg>−7°　
-<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.6"><path d="M2 11L12 3 22 11M5 9V21H10V15H14V21H19V9"/></svg>23°<time>21:45</time></header>
+<time>21:45</time></header>
 <section id="hero"><small id="label"></small><h1></h1><div id="meta" class="flex"></div><div id="progress"><div></div></div><div id="hint"></div></section>
 <section class="row" id="actions"></section>
 <section class="row" id="apps"></section>
@@ -64,9 +99,10 @@ aside button:focus{background:#74efda;color:#06201d}
 </main>
 <script>
 const $=s=>document.querySelector(s)
-const titles=['Порог','После дождя','Лето у моря','Красный горизонт','Тишина Фудзи','За аркой']
+const titles=['Северный предел','После дождя','Лето у моря','Порог','Тишина Фудзи','За аркой']
 const files=['prismui/wallpapers/01-portal','prismui/wallpapers/03-rain-noir','twilight/wallpapers/02-coastal-train','prismui/wallpapers/02-peaks','twilight/wallpapers/01-fuji-twilight','twilight/wallpapers/03-ancient-arch']
 const images=files.map(f=>'../themes/'+f+'.jpg')
+;[images[0],images[3]]=[images[3],images[0]]
 const genres=['Фантастика','Детектив','Анимация','Приключения','Драма','Фэнтези']
 const svg=path=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>'
 const line=d=>svg('<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="'+d+'"/>')
@@ -93,16 +129,15 @@ function hero(i){
  movie=i
  $('#art').src=images[i]
  $('h1').textContent=titles[i]
- $('h1').style.fontSize=titles[i].length>10?'4.35cqw':'5.7cqw'
+ $('h1').style.fontSize=titles[i].length>10?'4.1cqw':'4.5cqw'
  $('#label').textContent=i?'Выбор Plex':'Продолжить просмотр'
  $('#meta').innerHTML='<b>★ '+['8,7','8,1','7,8','8,3','7,9','8,2'][i]+'</b> '+(2026-i)+'　'+genres[i]+' <span>4K</span><span>HDR</span>'
  $('#progress div').style.width=i?'0':'67%'
- $('#hint').textContent=i?'1 ч 48 мин':'Осталось 47 мин'
+ $('#hint').textContent=i?'Plex  ·  1 ч 48 мин':'Продолжить в Plex · осталось 47 мин'
  $('#actions button').innerHTML=play+(i?'Смотреть':'Продолжить')
 }
 function closePanel(){
  panel.hidden=true
- hero(movie)
  $('aside').replaceChildren()
  previous?.focus()
 }
@@ -131,13 +166,13 @@ function album(){
  $('#art').src=images[photo]
  show('Альбом','Демонстрационные иллюстрации · '+(photo+1)+' из 6',[['Следующее фото',()=>{photo=(photo+1)%6;album()}],['Вернуть обложку',()=>{hero(movie);closePanel()}]])
 }
-function plex(){show('Plex','Моя библиотека · 6 фильмов',[['Продолжить «Порог»',()=>select(0)],['Недавно добавлено',()=>{closePanel();$('#films button').focus()}],['Мне повезёт',suggest]])}
+function plex(){show('Plex','Моя библиотека · 6 фильмов',[['Продолжить «Северный предел»',()=>select(0)],['Недавно добавлено',()=>{closePanel();$('#films button').focus()}],['Мне повезёт',suggest]])}
 function suggest(){select((movie+1+Math.floor(Math.random()*5))%6)}
 function diagnostics(){show('Диагностика','Данные для примера\nWi-Fi · 5 ГГц · 4 мс\nСервер · доступен\nPlex · доступен\nОшибки декодера · 0')}
 const apps=[plex,...['YouTube','Kodi'].map(n=>()=>show(n,'Здесь откроется приложение на телевизоре.')),
  ()=>show('Xbox','HDMI 3 · Есть сигнал',[['Переключить вход',()=>show('Xbox','Выбран HDMI 3 в деморежиме.')]]),
  ()=>show('Monet','Чем помочь?',[['Что посмотреть?',suggest],['Проверить сеть',diagnostics],['Управление светом',home]]),home,
- ()=>show('Загрузки','Красный горизонт · 74%\nОсталось 12 мин · 18 МБ/с\n\nЛето у моря · доступно в Plex',[['Открыть «Лето у моря»',()=>select(2)],['Диагностика',diagnostics]])]
+ ()=>show('Загрузки','Порог · 74%\nОсталось 12 мин · 18 МБ/с\n\nЛето у моря · доступно в Plex',[['Открыть «Лето у моря»',()=>select(2)],['Диагностика',diagnostics]])]
 button($('#actions'),'',watch)
 button($('#actions'),line('M3 6H5C11 6 13 18 19 18H21M18 15L21 18 18 21M3 18H5Q8 18 10 15M14 9Q16 6 19 6H21M18 3L21 6 18 9')+'Мне повезёт',suggest)
 icons.forEach((icon,i)=>button($('#apps'),icon,apps[i],['Plex','YouTube','Kodi','Xbox','Monet','Дом','Загрузки'][i]))
@@ -145,18 +180,33 @@ titles.slice(1).forEach((t,i)=>{
  const b=button($('#films'),t,()=>select(i+1))
  b.style.backgroundImage='linear-gradient(transparent 28%,#030710e8),url("'+images[i+1]+'")'
 })
-const xbox=document.querySelectorAll("#apps button")[3]
-xbox.onfocus=()=>{xbox.textContent="HDMI 3 · Xbox"}
-xbox.onblur=()=>{xbox.innerHTML=icons[3]}
-hero(0)
-$('#actions button').focus()
+
+const dock=[...document.querySelectorAll('#apps button')]
+const homeButton=dock[0]
+dock.forEach((b,i)=>{
+ b.title=b.getAttribute("aria-label");if(i>1)b.replaceChildren(b.querySelector('svg'))
+ b.onfocus=()=>{
+  hero(movie)
+  if(i){
+   $('#art').src=images[[0,2,1,3,5,4,0][i]]
+   $('h1').textContent=b.getAttribute('aria-label')
+   $('#hint').textContent=['','Открыть приложение','Медиатека','HDMI 3  ·  Есть сигнал','Чем помочь?','Гостиная  ·  23°','Загружено 74%  ·  Осталось 12 мин'][i]
+  }
+  $('#progress').hidden=!!i||!!movie
+ }
+})
+document.querySelectorAll('#actions button').forEach(b=>b.onfocus=()=>{hero(movie);$('#progress').hidden=!!movie})
+document.querySelectorAll('#films button').forEach((b,i)=>b.onfocus=()=>{hero(i+1);$('#progress').hidden=true})
+homeButton.focus()
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'||e.key==='Backspace'){
   e.preventDefault()
   if(!panel.hidden)closePanel()
-  else{hero(0);$('#actions button').focus()}
+  else{hero(0);homeButton.focus();homeButton.onfocus()}
   return
  }
+ if(panel.hidden && e.key==='ArrowDown' && dock.includes(document.activeElement)){e.preventDefault();$('#films button').focus();return}
+ if(panel.hidden && e.key==='ArrowUp' && $('#films').contains(document.activeElement)){e.preventDefault();hero(0);homeButton.focus();return}
  const modal=!panel.hidden
  if(!e.key.startsWith('Arrow')&&e.key!=='Tab')return
  e.preventDefault()
