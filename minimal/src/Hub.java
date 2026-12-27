@@ -57,18 +57,23 @@ final class Hub {
             input("Monet","Распознавание речи недоступно","question","");
         }
     }
-    void peek(java.util.function.Consumer<JSONObject> ready){
+    void peek(java.util.function.Consumer<List<Shelves.Row>> ready){
         if(pending!=null||(dialog!=null&&dialog.isShowing()))return;
         String id=UUID.randomUUID().toString();
         pending=id;
         Bridge.receive=reply->{
             if(id.equals(pending)&&id.equals(reply.optString("id"))){
-                cancel();
-                if(reply.has("progress"))ready.accept(reply);
+                decode.execute(()->{
+                    List<Shelves.Row> rows=Shelves.decode(reply);
+                    ui.post(()->{
+                        if(!id.equals(pending)||home.isDestroyed())return;
+                        cancel();ready.accept(rows);
+                    });
+                });
             }
         };
         try{
-            Bridge.out.offer(new JSONObject().put("cmd","peek").put("id",id));
+            Bridge.out.offer(new JSONObject().put("cmd","shelves").put("id",id));
             ui.postDelayed(()->{if(id.equals(pending))cancel();},12000);
         }catch(JSONException ex){cancel();}
     }
@@ -85,7 +90,9 @@ final class Hub {
         if(cmd.equals("launch")||cmd.startsWith("plex:")){
             if(cmd.matches("plex:[A-Za-z0-9-]+:[0-9]+")){
                 String[] parts=cmd.split(":");
-                Uri uri=Uri.parse("plex://server://"+parts[1]+"/com.plexapp.plugins.library/library/metadata/"+parts[2]);
+                // The current Plex client expects the entire metadata path as one segment.
+                Uri uri=Uri.parse("plex://libraries").buildUpon().appendPath(parts[1])
+                        .appendPath("unmatched").appendPath("/library/metadata/"+parts[2]).build();
                 try{
                     home.startActivity(new Intent(Intent.ACTION_VIEW,uri).setPackage(PLEX));
                     return;
@@ -179,21 +186,49 @@ final class Hub {
         }
         JSONArray rows=data.optJSONArray("rows");
         int count=rows==null?0:rows.length();
+        boolean grid=data.optBoolean("grid")&&count>0;
+        GridLayout cards=new GridLayout(home);
+        cards.setColumnCount(3);
+        if(grid)body.addView(cards,-1,-2);
+        View initial=null;
         for(int i=0;i<=count;i++){
             JSONObject entry=i<count?rows.optJSONObject(i):null;
             String cmd=entry!=null?entry.optString("cmd"):"close";
             TextView button=label(entry!=null?entry.optString("label"):"Закрыть",24);
+            boolean card=grid&&entry!=null;
+            if(card){
+                String hint=entry.optString("hint");
+                button.setText(entry.optString("label")+(hint.isEmpty()?"":"\n"+hint));
+                if(cmd.matches("lights|cinema|restore|climate|camera|calendar|weather")){
+                    Glyph glyph=new Glyph(cmd);
+                    glyph.setBounds(0,0,home.px(36),home.px(36));
+                    button.setCompoundDrawables(glyph,null,null,null);
+                    button.setCompoundDrawablePadding(home.px(14));
+                }
+                button.setGravity(Gravity.CENTER_VERTICAL);
+                button.setMaxLines(3);
+                button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,home.px(22));
+            }
+            if(initial==null)initial=button;
             button.setFocusable(true);button.setClickable(true);
             button.setPadding(pad/2,pad/2,pad/2,pad/2);
+            int tint=new int[]{0xff413527,0xff29384c,0xff243f3d}[i%3];
             button.setOnFocusChangeListener((v,f)->{
                 GradientDrawable shape=new GradientDrawable();
-                shape.setColor(f?Color.WHITE:0x18ffffff);shape.setCornerRadius(pad/3f);
+                shape.setColor(f?Color.WHITE:card?tint:0x18ffffff);shape.setCornerRadius(card?pad*.66f:pad/3f);
                 v.setBackground(shape);button.setTextColor(f?0xff131924:Color.WHITE);
+                if(button.getCompoundDrawables()[0]!=null)
+                    button.getCompoundDrawables()[0].setTint(f?0xff131924:0xffe6edf9);
             });
             button.getOnFocusChangeListener().onFocusChange(button,false);
             button.setOnClickListener(v->go(cmd));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=home.px(7);
-            body.addView(button,lp);
+            if(card){
+                GridLayout.LayoutParams cell=new GridLayout.LayoutParams();
+                cell.width=home.px(321);cell.height=home.px(110);
+                cell.setMargins(0,0,home.px(12),home.px(12));
+                cards.addView(button,cell);
+            }else body.addView(button,lp);
         }
         d.setContentView(row);
         d.setOnCancelListener(x->{
@@ -203,8 +238,8 @@ final class Hub {
         d.show();
         Window w=d.getWindow();
         w.setBackgroundDrawableResource(android.R.color.transparent);
-        w.setLayout(home.px(art==null?790:1380),home.px(740));
+        w.setLayout(home.px(grid?1100:art==null?790:1380),home.px(740));
         w.setDimAmount(.5f);
-        body.getChildAt(body.getChildCount()-count-1).requestFocus();
+        initial.requestFocus();
     }
 }

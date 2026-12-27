@@ -27,6 +27,13 @@ public final class Bridge extends ContentProvider {
                     JSONObject request=out.poll(7,TimeUnit.SECONDS);
                     if(request==null)request=new JSONObject();
                     request.put("alerts",getContext().getSharedPreferences("dock",0).getBoolean("alerts",false));
+                    SharedPreferences settings=getContext().getSharedPreferences("dock",0);
+                    JSONArray pool=new JSONArray();
+                    for(int i=0;i<settings.getInt("poolSize",0);i++){
+                        String key="pool-"+i+".jpg";
+                        pool.put(getContext().getFileStreamPath(key).isFile()?settings.getString(key,""):"");
+                    }
+                    request.put("pool",pool);
                     stream.write(request.toString().getBytes(StandardCharsets.UTF_8));
                 }catch(Exception ignored){}
             });
@@ -45,7 +52,9 @@ public final class Bridge extends ContentProvider {
                     }
                     JSONObject reply=new JSONObject(data.toString("UTF-8"));
                     MAIN.post(()->{
-                        if(reply.has("alert"))notifyUser(reply.optString("alert"));
+                        if(reply.has("poolSize"))getContext().getSharedPreferences("dock",0).edit()
+                            .putInt("poolSize",Math.max(0,Math.min(12,reply.optInt("poolSize")))).apply();
+                        else if(reply.has("alert"))notifyUser(reply.optString("alert"));
                         else if(receive!=null)receive.accept(reply);
                     });
                 }catch(Exception ignored){}

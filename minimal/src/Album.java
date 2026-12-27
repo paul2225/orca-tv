@@ -36,7 +36,7 @@ final class Album {
     void close(){pause();generation++;worker.shutdownNow();}
     private void schedule(){
         ui.removeCallbacks(tick);
-        int minutes=prefs.getInt("rotation",0);
+        int minutes=prefs.getInt("rotation",30);
         if(active&&minutes>0)ui.postDelayed(tick,minutes*60000L);
     }
     private List<String> files(){
@@ -48,7 +48,14 @@ final class Album {
     }
     private void step(boolean auto){
         List<String> all=files();
-        if(!prefs.getBoolean("privateOnly",false)||all.isEmpty())Collections.addAll(all,"fuji","coast","arch");
+        if(!prefs.getBoolean("privateOnly",false)||all.isEmpty()){
+            int before=all.size();
+            for(int i=0;i<prefs.getInt("poolSize",0);i++){
+                String key="pool-"+i+".jpg";
+                if(home.getFileStreamPath(key).isFile())all.add(key);
+            }
+            if(all.size()==before)Collections.addAll(all,"fuji","coast","arch");
+        }
         String current=prefs.getString("wall",MAIN);
         int next=(all.indexOf(current)+1)%all.size();
         if(auto&&prefs.getBoolean("shuffle",false)&&all.size()>1){
@@ -109,10 +116,10 @@ final class Album {
             name.equals("coast")?R.drawable.coast:name.equals("arch")?R.drawable.arch:R.drawable.fuji,opts);
     }
     void menu(){
-        int interval=prefs.getInt("rotation",0);
-        home.menu("Обои · "+files().size()+" своих фото",new String[]{
+        int interval=prefs.getInt("rotation",30);
+        home.menu("Обои · "+files().size()+" своих · "+prefs.getInt("poolSize",0)+" с сервера",new String[]{
             "Основное фото","Следующее фото","Интервал · "+(interval==0?"выкл":interval+" мин"),
-            prefs.getBoolean("privateOnly",false)?"Только свои фото":"Свои фото и пейзажи",
+            prefs.getBoolean("privateOnly",false)?"Только свои фото":"Свои фото и сервер",
             prefs.getBoolean("shuffle",false)?"Случайный порядок":"По порядку",
             "Добавить JPEG","В этот день","Заставка с часами"},i->{
             if(i==0){prefs.edit().putInt("rotation",0).apply();choose(MAIN);}

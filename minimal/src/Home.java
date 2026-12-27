@@ -32,20 +32,49 @@ public final class Home extends Activity {
     private TextClock clock;
     private boolean galleryMode;
     private ProgressBar watchBar;
+    private Shelves shelves;
+    private final Runnable checkNight=new Runnable(){
+        public void run(){
+            if(album!=null)updateDim();
+            root.postDelayed(this,60000);
+        }
+    };
     private final Runnable peek=()->{
         if(!watchingPlex())return;
-        hub.peek(reply->{
-            if(!watchingPlex())return;
-            this.title.setText(reply.optString("title"));
-            this.subtitle.setText(reply.optString("text")+"   ·   Удерживайте ОК · Библиотека");
-            watchBar.setProgress(reply.optInt("progress"));
-            watchBar.setVisibility(View.VISIBLE);
+        if(shelves.active())return;
+        if(shelves.cached())showShelves();
+        else hub.peek(rows->{
+            if(!watchingPlex()||rows.isEmpty())return;
+            shelves.accept(rows);
+            showShelves();
         });
     };
+    private void showShelves(){
+        title.setTranslationY(px(45));
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(44));
+        subtitle.setTranslationY(px(12));
+        shelves.showRows(prefs.getBoolean("motion",true));
+        if(!shelves.active())subtitle.setText("↑  Выбрать фильм     ОК  Открыть Plex     Удерживайте ОК  Библиотека");
+    }
+    private void shelfLabel(){
+        Shelves.Card card=shelves.current();
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(44));
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setText(card.title);
+        subtitle.setText("ОК  Открыть в Plex     Назад  К приложениям");
+        watchBar.setProgress(card.progress);
+        watchBar.setVisibility(card.progress>0?View.VISIBLE:View.GONE);
+    }
+    private void returnToDock(){
+        shelves.leave();
+        title.setText(tiles[selected-first].name);
+        watchBar.setVisibility(View.GONE);
+        showShelves();
+    }
     private boolean watchingPlex(){
         return hasWindowFocus()&&!galleryMode&&moveFrom<0&&selected<pins.size()
                 &&PACKAGES[0].equals(pins.get(selected))&&getCurrentFocus() instanceof Tile
-                &&prefs.getBoolean("history",false);
+                &&prefs.getBoolean("history",true);
     }
     private static final String[] FEATURES={"plex","home","downloads","monet","diag","album"};
     private static final String[] LABELS={"Моя библиотека Plex","Дом","Загрузки","Monet","Диагностика","Фото"};
@@ -94,6 +123,7 @@ public final class Home extends Activity {
         root.addView(image,-1,-1);
         album=new Album(this,image,prefs);
         hub=new Hub(this);
+        shelves=new Shelves(this);place(shelves,96,112,688,428);
         logo=new TextView(this);
         text(logo,22,true); logo.setLetterSpacing(.24f); logo.setText("ORCA");
         place(logo,152,46,200,50);
@@ -128,6 +158,7 @@ public final class Home extends Activity {
             tool.setOnFocusChangeListener((v,focus)->{
                 v.invalidate();
                 if(focus){
+                    hideShelves();
                     watchBar.setVisibility(View.GONE);
                     title.setText(v.getContentDescription());
                     subtitle.setText(index==0?"Открыть или закрепить приложение":
@@ -145,7 +176,7 @@ public final class Home extends Activity {
         place(watchBar,110,640,390,12);
         watchBar.setVisibility(View.GONE);
         glass=new View(this); GradientDrawable band=new GradientDrawable();
-        band.setCornerRadius(px(34)); band.setColor(0x33b5bdd4); band.setStroke(px(1.5f),0x44ffffff);
+        band.setCornerRadius(px(36)); band.setColor(0x33b5bdd4); band.setStroke(px(1.5f),0x44ffffff);
         glass.setBackground(band); place(glass,96,684,1408,151);
         counter=new TextView(this);text(counter,22,false);
         counter.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);place(counter,1240,587,244,42);
@@ -207,7 +238,14 @@ public final class Home extends Activity {
         if(lp.leftMargin==px(x)&&lp.width==px(width))return;
         lp.leftMargin=px(x);lp.width=px(width);v.setLayoutParams(lp);
     }
+    private void hideShelves(){
+        if(shelves.getVisibility()!=View.VISIBLE)return;
+        shelves.hideRows();
+        title.setTranslationY(0);subtitle.setTranslationY(0);
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(68));
+    }
     private void preview(int index){
+        hideShelves();
         selected=index;
         Tile tile=tiles[index-first];
         title.setText(tile.name);
@@ -222,7 +260,7 @@ public final class Home extends Activity {
         subtitle.setText(hint);
         watchBar.setVisibility(View.GONE);
         root.removeCallbacks(peek);
-        if(PACKAGES[0].equals(tile.getTag()))root.postDelayed(peek,650);
+        if(PACKAGES[0].equals(tile.getTag()))root.postDelayed(peek,350);
         counter.setText(pins.size()>=7?(index+1)+" / "+(pins.size()+1):"");
     }
     private void notification(Intent intent){
@@ -239,13 +277,17 @@ public final class Home extends Activity {
         logo.setVisibility(show?View.VISIBLE:View.INVISIBLE);
         fin.setVisibility(logo.getVisibility());
         subtitle.setVisibility(prefs.getBoolean("hints",true)||moveFrom>=0?View.VISIBLE:View.INVISIBLE);
-        int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        boolean night=prefs.getBoolean("night",false)&&(hour>=22||hour<7);
-        album.setDim(Math.min(190,prefs.getInt("dim",0)+(night?65:0)));
+        updateDim();
         glass.setAlpha(prefs.getBoolean("contrast",false)?1:.88f);
         ((GradientDrawable)glass.getBackground()).setColor(prefs.getBoolean("contrast",false)?0xc0161d29:0x39b5bdd4);
     }
+    private void updateDim(){
+        int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        boolean night=prefs.getBoolean("night",true)&&(hour>=22||hour<7);
+        album.setDim(Math.min(190,prefs.getInt("dim",0)+(night?65:0)));
+    }
     void gallery(){
+        if(!galleryMode)hideShelves();
         galleryMode=!galleryMode;
         for(int i=1;i<root.getChildCount();i++){
             View child=root.getChildAt(i);
@@ -272,13 +314,37 @@ public final class Home extends Activity {
             return true;
         }
         if(e.getAction()==KeyEvent.ACTION_DOWN)resetIdle();
+        if(shelves!=null&&shelves.active()){
+            int k=e.getKeyCode();
+            if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER){
+                if(e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled()){
+                    String cmd=shelves.current().cmd;returnToDock();hub.open(cmd);
+                }
+                return true;
+            }
+            if(k==KeyEvent.KEYCODE_BACK){
+                if(e.getAction()==KeyEvent.ACTION_UP)returnToDock();
+                return true;
+            }
+            if(k>=KeyEvent.KEYCODE_DPAD_UP&&k<=KeyEvent.KEYCODE_DPAD_RIGHT){
+                if(e.getAction()==KeyEvent.ACTION_DOWN){
+                    boolean up=k==KeyEvent.KEYCODE_DPAD_UP;
+                    shelves.move(k==KeyEvent.KEYCODE_DPAD_LEFT?-1:k==KeyEvent.KEYCODE_DPAD_RIGHT?1:0,
+                            up?-1:k==KeyEvent.KEYCODE_DPAD_DOWN?1:0);
+                    if(shelves.active())shelfLabel();
+                    else if(up)tools[0].requestFocus();
+                    else returnToDock();
+                }
+                return true;
+            }
+        }
         return super.dispatchKeyEvent(e);
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
         if(root!=null&&focus){
             resetIdle();
-            if(watchingPlex()){root.removeCallbacks(peek);root.postDelayed(peek,650);}
+            if(watchingPlex()){root.removeCallbacks(peek);root.postDelayed(peek,350);}
         }
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -294,9 +360,10 @@ public final class Home extends Activity {
         menu("Разделы Orca TV",LABELS,i->runFeature(FEATURES[i]));
     }
     private void options(){
-        menu("Orca TV  ·  0.3",new String[]{"Разделы Orca TV","Настройки телевизора","Обои и альбом",
+        menu("Orca TV  ·  0.4",new String[]{"Пульт iPhone","Разделы Orca TV","Настройки телевизора","Обои и альбом",
                 "Внешний вид","Закрепить HDMI","Уведомления","Диагностика","Памятка"},i->{
-            switch(i){
+            switch(i-1){
+                case -1:hub.open("remote");break;
                 case 0:features();break;
                 case 1:open(new Intent(Settings.ACTION_SETTINGS));break;
                 case 2:album.menu();break;
@@ -328,13 +395,13 @@ public final class Home extends Activity {
     }
     private void style(){
         String[] keys={"hints","logo","motion","contrast","night","history"};
-        String[] labels={"Подсказки","Логотип","Анимации","Контрастная панель","Ночной режим","История Plex на экране"};
+        String[] labels={"Подсказки","Логотип","Анимации","Контрастная панель","Ночной режим","Постеры и история Plex"};
         String[] choices=new String[8];
-        for(int i=0;i<6;i++)choices[i]=toggleLabel(keys[i],labels[i],i<3);
+        for(int i=0;i<6;i++)choices[i]=toggleLabel(keys[i],labels[i],i<3||i>=4);
         choices[6]="Затемнение";
         choices[7]="Заставка при простое";
         menu("Оформление",choices,i->{
-            if(i<6){flip(keys[i],i<3);appearance();style();}
+            if(i<6){flip(keys[i],i<3||i>=4);appearance();style();}
             else if(i==6)menu("Затемнение",new String[]{"Нет","10%","20%","30%","40%"},v->{
                 prefs.edit().putInt("dim",v*25).apply();appearance();
             });
@@ -389,11 +456,13 @@ public final class Home extends Activity {
     @Override protected void onStop(){
         if(album!=null)album.pause();
         if(hub!=null)hub.stop();
-        root.removeCallbacks(idle);
+        root.removeCallbacks(idle);root.removeCallbacks(peek);root.removeCallbacks(checkNight);
+        if(shelves!=null)hideShelves();
         super.onStop();
     }
     @Override protected void onResume(){
         super.onResume();
+        root.removeCallbacks(checkNight);root.postDelayed(checkNight,60000);
         if(tiles[6]!=null){if(galleryMode)gallery();album.resume();refreshIcons=true;showSlot(selected);refreshIcons=false;appearance();resetIdle();}
     }
     @Override protected void onSaveInstanceState(Bundle out){
@@ -436,6 +505,7 @@ public final class Home extends Activity {
             if(e.getRepeatCount()==0&&moveFrom<0){
                 if(key==KeyEvent.KEYCODE_DPAD_DOWN&&top)showSlot(selected);
                 else if(key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_ALL_APPS)library();
+                else if(!top&&key==KeyEvent.KEYCODE_DPAD_UP&&watchingPlex()&&shelves.enter())shelfLabel();
                 else if(!top)tools[0].requestFocus();
             }
             return true;
@@ -645,7 +715,10 @@ public final class Home extends Activity {
                 else if(key.startsWith("@hdmi:")){
                     TvInputInfo port=pinned(key);
                     name=port==null?"HDMI":inputName(port);
-                }else name=LABELS[Arrays.asList(FEATURES).indexOf(feature(key))];
+                }else{
+                    name=LABELS[Arrays.asList(FEATURES).indexOf(feature(key))];
+                    icon=new Glyph(feature(key));
+                }
             }else{
                 if(slot<0)slot=4;
                 name=slot==4?key:NAMES[slot];
@@ -666,11 +739,17 @@ public final class Home extends Activity {
             c.save();c.scale(getWidth()/178f,getHeight()/115f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(slot==5?0x55232a39:slot==6?0xff25354b:COLORS[slot]);
             c.drawRoundRect(4,4,174,111,17,17,paint);
+            paint.setColor(isFocused()?0x28ffffff:0x10ffffff);
+            c.drawRoundRect(4,4,174,111,17,17,paint);
             if(isFocused()){
                 paint.setColor(Color.WHITE);paint.setStrokeWidth(2.5f);paint.setStyle(Paint.Style.STROKE);
                 c.drawRoundRect(1.5f,1.5f,176.5f,113.5f,19,19,paint);
             }
-            if(icon!=null){icon.setBounds(53,21,125,93);icon.draw(c);}
+            if(icon!=null){
+                if(icon instanceof Glyph)icon.setBounds(59,27,119,87);
+                else icon.setBounds(48,16,130,98);
+                icon.draw(c);
+            }
             else drawSymbol(c);
             c.restore();
         }
@@ -680,7 +759,7 @@ public final class Home extends Activity {
             paint.setTextSize(42);
             if(slot==6){
                 String code=feature((String)getTag());
-                String label=code.startsWith("game:")?"Xbox":code.startsWith("hdmi:")?"HDMI":new String[]{"Plex","Дом","↓","✦","CPU","Фото"}[Arrays.asList(FEATURES).indexOf(code)];
+                String label=code.startsWith("game:")?"Xbox":"HDMI";
                 paint.setTextSize(label.length()>1?32:55);
                 c.drawText(label,89,label.length()>1?69:76,paint);
             }else if(slot==0){
