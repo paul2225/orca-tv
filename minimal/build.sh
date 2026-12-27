@@ -9,8 +9,6 @@ out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 mkdir -p "$out"/{classes,res/drawable-nodpi}
 cp -R res/drawable "$out/res/"
-cp ../themes/prismui/wallpapers/02-peaks.jpg "$out/res/drawable-nodpi/peaks.jpg"
-cp ../themes/prismui/wallpapers/01-portal.jpg "$out/res/drawable-nodpi/portal.jpg"
 cp ../themes/twilight/wallpapers/01-fuji-twilight.jpg "$out/res/drawable-nodpi/fuji.jpg"
 "$tools/aapt2" compile --dir "$out/res" -o "$out/res.zip"
 "$tools/aapt2" link -I "$android" --manifest AndroidManifest.xml --java "$out" -o "$out/app.apk" "$out/res.zip"

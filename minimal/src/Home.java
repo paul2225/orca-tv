@@ -17,11 +17,8 @@ public final class Home extends Activity {
     private static final String[] NAMES={"Plex","YouTube","Kodi","Xbox","Monet","Дом","Загрузки"};
     private static final String[] PACKAGES={"com.plexapp.android","com.google.android.youtube.tv","org.xbmc.kodi"};
     private static final int[] COLORS={0xff23242b,0xfffafafa,0xff098ad7,0xff229434,0xff8b61ed,0xfff58c22,0xff435671};
-    private static final int[] ART={R.drawable.peaks,R.drawable.fuji,R.drawable.peaks,R.drawable.portal,
-            R.drawable.portal,R.drawable.fuji,R.drawable.peaks};
     private final ExecutorService decoder=Executors.newSingleThreadExecutor();
-    private Future<?> task;
-    private int requested, selected;
+    private int selected;
     private float scale;
     private FrameLayout root;
     private ImageView image;
@@ -58,6 +55,7 @@ public final class Home extends Activity {
         image=new ImageView(this);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(image,-1,-1);
+        loadWallpaper();
         View shade=new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x53050710,0x00050810,0x18050810,0x9b070913,0xff070911}));
@@ -111,20 +109,40 @@ public final class Home extends Activity {
         String hint=slot==3?inputHint():tiles[slot].intent!=null?"Открыть приложение":
                 slot<3?"Приложение не найдено · ОК для выбора":"Удерживайте ОК, чтобы назначить приложение";
         subtitle.setText(hint);
-        int art=ART[slot];
-        if(requested==art)return;
-        requested=art;
-        if(task!=null)task.cancel(false);
-        task=decoder.submit(()->{
-            BitmapFactory.Options opts=new BitmapFactory.Options();
-            opts.inPreferredConfig=Bitmap.Config.RGB_565;
-            Bitmap bitmap=BitmapFactory.decodeResource(getResources(),art,opts);
+    }
+    private void loadWallpaper(){
+        decoder.execute(()->{
+            Bitmap bitmap=readWallpaper();
             runOnUiThread(()->{
-                if(requested!=art||isDestroyed()||bitmap==null)return;
-                image.setImageBitmap(bitmap); image.setAlpha(.75f);
-                image.animate().alpha(1).setDuration(230).start();
+                if(!isDestroyed())image.setImageBitmap(bitmap);
             });
         });
+    }
+    private Bitmap readWallpaper(){
+        java.io.File file=getFileStreamPath("wallpaper.jpg");
+        if(file.isFile()){
+            try{
+                BitmapRegionDecoder source=BitmapRegionDecoder.newInstance(file.getPath(),false);
+                if(source!=null){
+                    try{
+                        int w=source.getWidth(),h=source.getHeight();
+                        int width=Math.min(w,h*16/9),height=width*9/16;
+                        int left=(w-width)/2;
+                        // Lower framing for portrait photos, keeping the subject above the dock.
+                        int top=Math.round((h-height)*(h>w?.65f:.5f));
+                        BitmapFactory.Options opts=new BitmapFactory.Options();
+                        opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
+                        opts.inSampleSize=1;
+                        while(width/opts.inSampleSize>3840)opts.inSampleSize*=2;
+                        Bitmap result=source.decodeRegion(new Rect(left,top,left+width,top+height),opts);
+                        if(result!=null)return result;
+                    }finally{source.recycle();}
+                }
+            }catch(java.io.IOException|IllegalArgumentException ignored){
+                // Use the bundled landscape if the local image cannot be decoded.
+            }
+        }
+        return BitmapFactory.decodeResource(getResources(),R.drawable.fuji);
     }
     @Override protected void onResume(){
         super.onResume();
@@ -146,7 +164,7 @@ public final class Home extends Activity {
         return super.onKeyDown(key,e);
     }
     private void settings(){
-        new AlertDialog.Builder(this).setTitle("Orca TV  ·  0.1").setItems(new String[]{
+        new AlertDialog.Builder(this).setTitle("Orca TV  ·  0.1.1").setItems(new String[]{
                 "Все приложения","Входы HDMI","Настройки телевизора","Вернуть исходную плитку",
                 "Подсказки для пульта"},(d,i)->{
             switch(i){
