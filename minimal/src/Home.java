@@ -14,9 +14,16 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class Home extends Activity {
-    private static final String[] NAMES={"Plex","YouTube","Kodi","Xbox","Monet","Дом","Загрузки"};
-    private static final String[] PACKAGES={"com.plexapp.android","com.google.android.youtube.tv","org.xbmc.kodi"};
-    private static final int[] COLORS={0xff23242b,0xfffafafa,0xff098ad7,0xff229434,0xff8b61ed,0xfff58c22,0xff435671};
+    private static final String XBOX="@xbox";
+    private static final String[] NAMES={"Plex","YouTube","Kodi","Xbox"};
+    private static final String[] PACKAGES={"com.plexapp.android","com.google.android.youtube.tv","org.xbmc.kodi",XBOX};
+    private static final int[] COLORS={0xff23242b,0xfffafafa,0xff098ad7,0xff229434,0xff343d50};
+    private final List<String> pins=new ArrayList<>();
+    private final View[] tools=new View[3];
+    private int first,moveFrom=-1;
+    private boolean refreshIcons;
+    private View glass;
+    private TextView counter;
     private final ExecutorService decoder=Executors.newSingleThreadExecutor();
     private int selected;
     private float scale;
@@ -75,40 +82,99 @@ public final class Home extends Activity {
         TextClock clock=new TextClock(this);
         text(clock,27,false); clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         clock.setFormat12Hour("HH:mm"); clock.setFormat24Hour("HH:mm");
-        place(clock,1280,46,214,50);
+        place(clock,1375,46,119,50);
+        for(int i=0;i<tools.length;i++){
+            final int index=i;
+            Shortcut tool=new Shortcut(this,i);
+            tools[i]=tool;
+            tool.setOnClickListener(v->{
+                if(index==0)library();
+                else if(index==1)inputs(false);
+                else open(new Intent(Settings.ACTION_SETTINGS));
+            });
+            tool.setOnFocusChangeListener((v,focus)->{
+                v.invalidate();
+                if(focus){
+                    title.setText(v.getContentDescription());
+                    subtitle.setText(index==0?"Открыть или закрепить приложение":
+                            index==1?"Выбрать источник сигнала":"Открыть настройки телевизора");
+                }
+            });
+            place(tool,1148+i*78,40,62,62);
+        }
         title=new TextView(this); subtitle=new TextView(this);
         text(title,68,true); title.setLetterSpacing(-.04f); text(subtitle,24,false);
         subtitle.setTextColor(0xffe6e8ed);
         place(title,106,492,1370,92); place(subtitle,109,586,1370,46);
-        View glass=new View(this); GradientDrawable band=new GradientDrawable();
+        glass=new View(this); GradientDrawable band=new GradientDrawable();
         band.setCornerRadius(px(34)); band.setColor(0x33b5bdd4); band.setStroke(px(1.5f),0x44ffffff);
         glass.setBackground(band); place(glass,96,684,1408,151);
+        counter=new TextView(this);text(counter,22,false);
+        counter.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);place(counter,1240,587,244,42);
         for(int i=0;i<tiles.length;i++){
             final int slot=i;
-            Tile tile=tiles[i]=new Tile(i);
-            tile.setOnClickListener(v->activate(slot));
-            tile.setOnLongClickListener(v->{if(slot==3)inputs();else library(slot);return true;});
+            Tile tile=tiles[i]=new Tile();
+            tile.setOnClickListener(v->activate(first+slot));
+            tile.setOnLongClickListener(v->{edit(first+slot);return true;});
             tile.setOnFocusChangeListener((v,focus)->{
                 float z=focus?1.12f:1f;
                 v.animate().scaleX(z).scaleY(z).setDuration(155).start();
-                if(focus) preview(slot);
+                if(focus) preview(first+slot);
                 v.invalidate();
             });
             place(tile,120+i*197,702,178,115);
         }
-        refresh();
-        tiles[initial].requestFocus();
-        preview(initial);
+        String saved=prefs.getString("pins",null);
+        if(saved==null){
+            for(int i=0;i<7;i++){
+                String key=i==3?XBOX:prefs.getString("slot"+i,i<3?PACKAGES[i]:null);
+                if(key!=null&&!pins.contains(key)&&(i==3||prefs.contains("slot"+i)||launch(key)!=null))
+                    pins.add(key);
+            }
+            save();
+        }else if(!saved.isEmpty())Collections.addAll(pins,saved.split(","));
+        showSlot(initial);
     }
-    private void refresh(){
-        for(Tile t:tiles)t.update();
+    private Intent launch(String pkg){
+        PackageManager pm=getPackageManager();
+        Intent intent=pm.getLeanbackLaunchIntentForPackage(pkg);
+        return intent!=null?intent:pm.getLaunchIntentForPackage(pkg);
     }
-    private void preview(int slot){
-        selected=slot;
-        title.setText(tiles[slot].name);
-        String hint=slot==3?inputHint():tiles[slot].intent!=null?"Открыть приложение":
-                slot<3?"Приложение не найдено · ОК для выбора":"Удерживайте ОК, чтобы назначить приложение";
+    private void save(){prefs.edit().putString("pins",android.text.TextUtils.join(",",pins)).apply();}
+    private void showSlot(int index){
+        int count=Math.min(tiles.length,pins.size()+1);
+        selected=Math.max(0,Math.min(index,pins.size()));
+        first=Math.max(0,Math.min(first,pins.size()+1-count));
+        if(selected<first)first=selected;
+        if(selected>=first+count)first=selected-count+1;
+        int left=(1600-(count*197-19))/2;
+        position(glass,left-24,count*197+29);
+        for(int i=0;i<tiles.length;i++){
+            Tile t=tiles[i];
+            t.setVisibility(i<count?View.VISIBLE:View.GONE);
+            if(i<count){
+                position(t,left+i*197,178);
+                t.update(first+i);
+            }
+        }
+        tiles[selected-first].requestFocus();
+        preview(selected);
+    }
+    private void position(View v,int x,int width){
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)v.getLayoutParams();
+        lp.leftMargin=px(x);lp.width=px(width);v.setLayoutParams(lp);
+    }
+    private void preview(int index){
+        selected=index;
+        Tile tile=tiles[index-first];
+        title.setText(tile.name);
+        String hint;
+        if(moveFrom>=0)hint="← →   Переместить     ОК   Сохранить     Назад   Отмена";
+        else if(index==pins.size())hint="Выбрать из всех приложений";
+        else if(XBOX.equals(pins.get(index)))hint=inputHint()+"   ·   Удерживайте ОК для меню";
+        else hint=(tile.intent==null?"Недоступно":"Открыть")+"   ·   Удерживайте ОК для меню";
         subtitle.setText(hint);
+        counter.setText(pins.size()>=7?(index+1)+" / "+(pins.size()+1):"");
     }
     private void loadWallpaper(){
         decoder.execute(()->{
@@ -146,35 +212,111 @@ public final class Home extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
-        if(tiles[6]!=null){refresh();preview(selected);}
+        if(tiles[6]!=null){refreshIcons=true;showSlot(selected);refreshIcons=false;}
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putInt("slot",selected);
     }
     @Override protected void onDestroy(){decoder.shutdownNow();super.onDestroy();}
+    private void finishMove(boolean cancel){
+        int target=selected;
+        if(cancel){
+            target=moveFrom;
+            pins.add(target,pins.remove(selected));
+        }else save();
+        moveFrom=-1;
+        showSlot(target);
+    }
+    @Override public void onBackPressed(){
+        if(moveFrom>=0)finishMove(true);
+        else if(getCurrentFocus() instanceof Shortcut)showSlot(selected);
+        else super.onBackPressed();
+    }
     @Override public boolean onKeyDown(int key,KeyEvent e){
-        if(key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_ALL_APPS){
-            if(e.getRepeatCount()==0)library(-1);
+        if(tiles[6]==null)return super.onKeyDown(key,e);
+        boolean top=getCurrentFocus() instanceof Shortcut;
+        if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){
+            int dir=key==KeyEvent.KEYCODE_DPAD_RIGHT?1:-1;
+            if(top){
+                int pos=Arrays.asList(tools).indexOf(getCurrentFocus());
+                tools[Math.max(0,Math.min(2,pos+dir))].requestFocus();
+            }else{
+                int dest=selected+dir;
+                if(dest>=0&&dest<=(moveFrom<0?pins.size():pins.size()-1)){
+                    if(moveFrom>=0)Collections.swap(pins,selected,dest);
+                    showSlot(dest);
+                }
+            }
             return true;
         }
-        if(key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_MENU){
-            if(e.getRepeatCount()==0)settings();
+        if(key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_MENU||
+                key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_ALL_APPS){
+            if(e.getRepeatCount()==0&&moveFrom<0){
+                if(key==KeyEvent.KEYCODE_DPAD_DOWN&&top)showSlot(selected);
+                else if(key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_ALL_APPS)library();
+                else if(!top)tools[0].requestFocus();
+            }
             return true;
         }
         return super.onKeyDown(key,e);
     }
-    private void settings(){
-        new AlertDialog.Builder(this).setTitle("Orca TV  ·  0.1.1").setItems(new String[]{
-                "Все приложения","Входы HDMI","Настройки телевизора","Вернуть исходную плитку",
-                "Подсказки для пульта"},(d,i)->{
-            switch(i){
-                case 0:library(-1);break;
-                case 1:inputs();break;
-                case 2:open(new Intent(Settings.ACTION_SETTINGS));break;
-                case 3:prefs.edit().remove("slot"+selected).apply();refresh();preview(selected);break;
-                case 4:notice("Влево и вправо — выбор плитки. Вниз — приложения. Вверх — меню. Удерживайте ОК для назначения приложения или входа Xbox.");break;
+    private void edit(int index){
+        if(moveFrom>=0){finishMove(false);return;}
+        if(index==pins.size()){library();return;}
+        String pkg=pins.get(index);
+        List<String> options=new ArrayList<>();
+        if(pins.size()>1)options.add("Переместить");
+        options.add("Убрать с главного экрана");
+        if(XBOX.equals(pkg))options.add("Выбрать вход Xbox");
+        options.add("Добавить приложение");
+        String[] items=options.toArray(new String[0]);
+        menu(tiles[index-first].name,items,i->{
+            switch(items[i]){
+                case "Переместить":moveFrom=index;preview(index);break;
+                case "Убрать с главного экрана":removePin(index);break;
+                case "Выбрать вход Xbox":inputs(true);break;
+                default:library();
             }
-        }).show();
+        });
+    }
+    private void removePin(int index){
+        pins.remove(index);save();showSlot(Math.min(index,Math.max(0,pins.size()-1)));
+    }
+    private void menu(String label,String[] rows,java.util.function.IntConsumer onPick){
+        menu(label,rows,null,onPick);
+    }
+    private void menu(String label,String[] rows,List<String> keys,java.util.function.IntConsumer onPick){
+        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,rows){
+            @Override public View getView(int pos,View recycled,ViewGroup parent){
+                TextView row=(TextView)super.getView(pos,recycled,parent);
+                row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.setPadding(px(32),0,px(24),0);
+                row.setMinHeight(px(78));
+                row.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(26));
+                if(keys!=null){
+                    String pkg=keys.get(pos);
+                    Drawable icon=null;
+                    try{
+                        icon=XBOX.equals(pkg)?getDrawable(android.R.drawable.ic_media_play):
+                                getPackageManager().getApplicationIcon(pkg);
+                    }catch(PackageManager.NameNotFoundException ignored){}
+                    if(icon!=null)icon.setBounds(0,0,px(46),px(46));
+                    row.setCompoundDrawablePadding(px(18));
+                    row.setCompoundDrawables(icon,null,null,null);
+                }
+                return row;
+            }
+        };
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(label)
+                .setAdapter(adapter,(d,i)->onPick.accept(i)).create();
+        dialog.show();
+        Window window=dialog.getWindow();
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(0xf51a202c);bg.setCornerRadius(px(30));
+        window.setBackgroundDrawable(bg);window.setDimAmount(.42f);
+        window.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        WindowManager.LayoutParams lp=window.getAttributes();
+        lp.x=px(64);lp.width=px(640);window.setAttributes(lp);
     }
     private void notice(String message){
         new AlertDialog.Builder(this).setTitle("Orca TV").setMessage(message).setPositiveButton("ОК",null).show();
@@ -184,37 +326,51 @@ public final class Home extends Activity {
         catch(ActivityNotFoundException|SecurityException ex){notice("Не удалось открыть. Проверьте доступность приложения или входа.");}
     }
     private void activate(int slot){
-        if(slot==3){
+        if(moveFrom>=0){finishMove(false);return;}
+        if(slot==pins.size()){library();return;}
+        if(XBOX.equals(pins.get(slot))){
             TvInputInfo info=boundInput();
-            if(info==null)inputs();
-            else open(new Intent(Intent.ACTION_VIEW,TvContract.buildChannelUriForPassthroughInput(info.getId())));
-        }else if(tiles[slot].intent!=null)open(tiles[slot].intent);
-        else if(slot<3)library(slot);
-        else notice("Раздел «"+NAMES[slot]+"» пока не подключён. Удерживайте ОК, чтобы выбрать приложение телевизора.");
-    }
-    private void library(int slot){
-        PackageManager pm=getPackageManager();
-        Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        TreeMap<String,String> apps=new TreeMap<>();
-        for(ResolveInfo r:pm.queryIntentActivities(query,0)){
-            String pkg=r.activityInfo.packageName;
-            if(pkg.equals(getPackageName()))continue;
-            String name=r.loadLabel(pm).toString();
-            if(apps.containsKey(name))name+=" · "+pkg;
-            apps.put(name,pkg);
+            if(info==null)inputs(true);else tune(info);
+        }else{
+            Intent intent=launch(pins.get(slot));
+            if(intent!=null)open(intent);else edit(slot);
         }
-        if(apps.isEmpty()){notice("Нет доступных ТВ-приложений.");return;}
-        String[] names=apps.keySet().toArray(new String[0]);
-        new AlertDialog.Builder(this).setTitle(slot<0?"Все приложения":"Назначить на плитку")
-            .setItems(names,(d,i)->{
-                String pkg=apps.get(names[i]);
-                if(slot<0){
-                    Intent intent=pm.getLeanbackLaunchIntentForPackage(pkg);
-                    if(intent!=null)open(intent);
+    }
+    private void library(){
+        PackageManager pm=getPackageManager();
+        Map<String,String> labels=new HashMap<>();
+        for(String category:new String[]{Intent.CATEGORY_LAUNCHER,Intent.CATEGORY_LEANBACK_LAUNCHER}){
+            Intent query=new Intent(Intent.ACTION_MAIN).addCategory(category);
+            for(ResolveInfo r:pm.queryIntentActivities(query,0)){
+                String pkg=r.activityInfo.packageName;
+                if(!pkg.equals(getPackageName())&&r.activityInfo.exported)labels.put(pkg,r.loadLabel(pm).toString());
+            }
+        }
+        labels.put(XBOX,"Xbox · HDMI");
+        List<String> keys=new ArrayList<>(labels.keySet());
+        java.text.Collator order=java.text.Collator.getInstance(new Locale("ru"));
+        keys.sort((a,b)->order.compare(labels.get(a),labels.get(b)));
+        String[] names=new String[keys.size()];
+        for(int i=0;i<keys.size();i++){
+            String pkg=keys.get(i);
+            names[i]=labels.get(pkg)+(pins.contains(pkg)?"   ✓":"");
+        }
+        menu("Все приложения",names,keys,i->{
+            String pkg=keys.get(i);
+            int index=pins.indexOf(pkg);
+            menu(labels.get(pkg),new String[]{"Открыть",index<0?"На главный экран":"Убрать с главного экрана"},choice->{
+                if(choice==1){
+                    if(index<0){pins.add(pkg);save();showSlot(pins.size()-1);}
+                    else removePin(index);
+                }else if(XBOX.equals(pkg)){
+                    TvInputInfo input=boundInput();
+                    if(input==null)inputs(true);else tune(input);
                 }else{
-                    prefs.edit().putString("slot"+slot,pkg).apply();refresh();preview(slot);
+                    Intent intent=launch(pkg);
+                    if(intent!=null)open(intent);else notice("Приложение недоступно");
                 }
-            }).show();
+            });
+        });
     }
     private List<TvInputInfo> hdmi(){
         List<TvInputInfo> ports=new ArrayList<>();
@@ -238,40 +394,58 @@ public final class Home extends Activity {
     private String inputHint(){
         TvInputInfo input=boundInput();
         if(input==null)return "ОК · Выбрать вход HDMI";
+        return inputName(input)+" · "+inputState(input);
+    }
+    private String inputState(TvInputInfo input){
         String status="Состояние неизвестно";
         try{
             int state=getSystemService(TvInputManager.class).getInputState(input.getId());
             if(state==TvInputManager.INPUT_STATE_CONNECTED)status="Подключён";
+            if(state==TvInputManager.INPUT_STATE_CONNECTED_STANDBY)status="Ожидание";
             if(state==TvInputManager.INPUT_STATE_DISCONNECTED)status="Нет подключения";
         }catch(IllegalArgumentException|SecurityException ignored){}
-        return inputName(input)+" · "+status;
+        return status;
     }
-    private void inputs(){
+    private void tune(TvInputInfo input){
+        open(new Intent(Intent.ACTION_VIEW).setDataAndType(
+                TvContract.buildChannelUriForPassthroughInput(input.getId()),TvContract.Channels.CONTENT_ITEM_TYPE));
+    }
+    private void inputs(boolean bind){
         List<TvInputInfo> ports=hdmi();
         if(ports.isEmpty()){notice("Телевизор не предоставил список HDMI. Используйте кнопку входов на пульте.");return;}
         String[] names=new String[ports.size()];
-        for(int i=0;i<names.length;i++)names[i]=inputName(ports.get(i));
-        new AlertDialog.Builder(this).setTitle("Вход Xbox").setItems(names,(d,i)->{
-            prefs.edit().putString("slot3",ports.get(i).getId()).apply();
-            tiles[3].requestFocus();preview(3);
-        }).show();
+        for(int i=0;i<names.length;i++)names[i]=inputName(ports.get(i))+"  ·  "+inputState(ports.get(i));
+        menu(bind?"Вход Xbox":"Входы HDMI",names,i->{
+            TvInputInfo port=ports.get(i);
+            if(!bind){tune(port);return;}
+            prefs.edit().putString("slot3",port.getId()).apply();
+            showSlot(Math.max(0,pins.indexOf(XBOX)));
+        });
     }
     private final class Tile extends View {
-        final int slot;
+        int slot;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         String name;
         Intent intent;
         Drawable icon;
-        Tile(int index){super(Home.this);slot=index;setFocusable(true);setClickable(true);}
-        void update(){
-            PackageManager pm=getPackageManager();
-            String pkg=prefs.getString("slot"+slot,slot<3?PACKAGES[slot]:null);
-            name=NAMES[slot];icon=null;intent=null;
-            if(pkg!=null){
-                intent=pm.getLeanbackLaunchIntentForPackage(pkg);
-                if(intent!=null&&prefs.contains("slot"+slot)){
+        Tile(){super(Home.this);setFocusable(true);setClickable(true);}
+        void update(int index){
+            String key=index==pins.size()?null:pins.get(index);
+            if(Objects.equals(key,getTag())&&name!=null&&isAttachedToWindow()&&
+                    !refreshIcons)return;
+            setTag(key);
+            slot=Arrays.asList(PACKAGES).indexOf(key);
+            icon=null;intent=null;
+            if(key==null){
+                slot=5;name="Добавить приложение";
+            }else{
+                if(slot<0)slot=4;
+                name=slot==4?key:NAMES[slot];
+                if(slot!=3)intent=launch(key);
+                if(slot==4){
                     try{
-                        ApplicationInfo app=pm.getApplicationInfo(pkg,0);
+                        PackageManager pm=getPackageManager();
+                        ApplicationInfo app=pm.getApplicationInfo(key,0);
                         name=app.loadLabel(pm).toString();icon=app.loadIcon(pm);
                     }catch(PackageManager.NameNotFoundException ignored){}
                 }
@@ -280,7 +454,7 @@ public final class Home extends Activity {
         }
         @Override protected void onDraw(Canvas c){
             c.save();c.scale(getWidth()/178f,getHeight()/115f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(COLORS[slot]);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(slot==5?0x55232a39:COLORS[slot]);
             c.drawRoundRect(4,4,174,111,17,17,paint);
             if(isFocused()){
                 paint.setColor(Color.WHITE);paint.setStrokeWidth(2.5f);paint.setStyle(Paint.Style.STROKE);
@@ -308,20 +482,9 @@ public final class Home extends Activity {
                 Path p=new Path();p.moveTo(70,76);p.quadTo(77,59,89,51);p.quadTo(101,59,108,76);
                 p.quadTo(105,60,94,49);p.quadTo(99,41,108,39);p.quadTo(100,37,89,43);
                 p.quadTo(78,37,70,39);p.quadTo(79,41,84,49);p.quadTo(73,60,70,76);c.drawPath(p,paint);
-            }else if(slot==4){
-                Path p=new Path();p.moveTo(89,26);p.quadTo(89,57,120,57);p.quadTo(89,57,89,88);
-                p.quadTo(89,57,58,57);p.quadTo(89,57,89,26);c.drawPath(p,paint);
             }else{
-                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(4);paint.setStrokeCap(Paint.Cap.ROUND);
-                Path p=new Path();
-                if(slot==5){
-                    p.moveTo(67,55);p.lineTo(89,37);p.lineTo(111,55);p.moveTo(73,51);p.lineTo(73,76);
-                    p.lineTo(84,76);p.lineTo(84,63);p.lineTo(94,63);p.lineTo(94,76);p.lineTo(105,76);p.lineTo(105,51);
-                }else{
-                    p.moveTo(89,36);p.lineTo(89,65);p.moveTo(76,53);p.lineTo(89,66);p.lineTo(102,53);
-                    p.moveTo(70,68);p.lineTo(70,77);p.lineTo(108,77);p.lineTo(108,68);
-                }
-                c.drawPath(p,paint);
+                paint.setTextSize(54);paint.setTypeface(Typeface.DEFAULT);
+                c.drawText(slot==5?"+":"?",89,75,paint);
             }
         }
     }

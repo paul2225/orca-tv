@@ -1,6 +1,6 @@
 # Orca TV
 
-[Android TV Minimal 0.1 · сборка и управление](minimal/README.md)
+[Android TV Minimal 0.2 · сборка и управление](minimal/README.md)
 
 [План реализации Orca TV](docs/ORCA-TV.md) · [Orca TV Minimal для браузера](prototype/index.html) с демонстрационными данными. Для запуска откройте файл из локальной копии форка. Ниже приведена документация исходного проекта.
 
