@@ -360,10 +360,11 @@ public final class Home extends Activity {
         menu("Разделы Orca TV",LABELS,i->runFeature(FEATURES[i]));
     }
     private void options(){
-        menu("Orca TV  ·  0.4",new String[]{"Пульт iPhone","Разделы Orca TV","Настройки телевизора","Обои и альбом",
+        menu("Orca TV  ·  0.5",new String[]{"Пульт iPhone",toggleLabel(RemoteService.KEY,"Не усыплять пульт",false),"Разделы Orca TV","Настройки телевизора","Обои и альбом",
                 "Внешний вид","Закрепить HDMI","Уведомления","Диагностика","Памятка"},i->{
-            switch(i-1){
-                case -1:hub.open("remote");break;
+            switch(i-2){
+                case -2:hub.open("remote");break;
+                case -1:remotePower();break;
                 case 0:features();break;
                 case 1:open(new Intent(Settings.ACTION_SETTINGS));break;
                 case 2:album.menu();break;
@@ -374,6 +375,30 @@ public final class Home extends Activity {
                 case 7:notice("Вниз — все приложения. Вверх — быстрые кнопки. Удерживайте ОК на плитке для меню, на решётке для разделов и на шестерёнке для диагностики. Домой — текущий системный лаунчер.");break;
             }
         });
+    }
+    private void remotePower(){
+        if(prefs.getBoolean(RemoteService.KEY,false)){
+            prefs.edit().putBoolean(RemoteService.KEY,false).apply();
+            stopService(new Intent(this,RemoteService.class));
+            options();
+        }else if(!RemoteService.allowed(this)){
+            requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},73);
+        }else enableRemote();
+    }
+    private void enableRemote(){
+        prefs.edit().putBoolean(RemoteService.KEY,true).apply();
+        if(RemoteService.restore(this))options();
+        else{
+            prefs.edit().putBoolean(RemoteService.KEY,false).apply();
+            notice("Не удалось запустить службу пульта. Проверьте разрешение на доступ к устройствам поблизости.");
+        }
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==73){
+            if(RemoteService.allowed(this))enableRemote();
+            else notice("Для опроса пульта разрешите доступ к устройствам поблизости.");
+        }
     }
     private String toggleLabel(String key,String text,boolean def){
         return text+"   ·   "+(prefs.getBoolean(key,def)?"вкл":"выкл");
@@ -462,6 +487,8 @@ public final class Home extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        if(!RemoteService.allowed(this))prefs.edit().remove(RemoteService.KEY).apply();
+        else RemoteService.restore(this);
         root.removeCallbacks(checkNight);root.postDelayed(checkNight,60000);
         if(tiles[6]!=null){if(galleryMode)gallery();album.resume();refreshIcons=true;showSlot(selected);refreshIcons=false;appearance();resetIdle();}
     }
