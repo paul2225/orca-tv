@@ -7,6 +7,7 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.media.tv.*;
 import android.os.*;
+import android.net.Uri;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
@@ -24,7 +25,37 @@ public final class Home extends Activity {
     private boolean refreshIcons;
     private View glass;
     private TextView counter;
-    private final ExecutorService decoder=Executors.newSingleThreadExecutor();
+    private Album album;
+    private Hub hub;
+    private View shade,fin;
+    private TextView logo;
+    private TextClock clock;
+    private boolean galleryMode;
+    private ProgressBar watchBar;
+    private final Runnable peek=()->{
+        if(!watchingPlex())return;
+        hub.peek(reply->{
+            if(!watchingPlex())return;
+            this.title.setText(reply.optString("title"));
+            this.subtitle.setText(reply.optString("text")+"   ·   Удерживайте ОК · Библиотека");
+            watchBar.setProgress(reply.optInt("progress"));
+            watchBar.setVisibility(View.VISIBLE);
+        });
+    };
+    private boolean watchingPlex(){
+        return hasWindowFocus()&&!galleryMode&&moveFrom<0&&selected<pins.size()
+                &&PACKAGES[0].equals(pins.get(selected))&&getCurrentFocus() instanceof Tile
+                &&prefs.getBoolean("history",false);
+    }
+    private static final String[] FEATURES={"plex","home","downloads","monet","diag","album"};
+    private static final String[] LABELS={"Моя библиотека Plex","Дом","Загрузки","Monet","Диагностика","Фото"};
+    private final Runnable idle=()->{if(hasWindowFocus()&&!galleryMode&&moveFrom<0)gallery();};
+    private String feature(String key){
+        return key!=null&&key.startsWith("@")&&!key.equals(XBOX)?key.substring(1):null;
+    }
+    private void runFeature(String cmd){
+        if(cmd.equals("album"))album.menu();else hub.open(cmd);
+    }
     private int selected;
     private float scale;
     private FrameLayout root;
@@ -32,7 +63,7 @@ public final class Home extends Activity {
     private TextView title,subtitle;
     private final Tile[] tiles=new Tile[7];
     private SharedPreferences prefs;
-    private int px(float n){return Math.round(n*scale);}
+    int px(float n){return Math.round(n*scale);}
     private void place(View v,int x,int y,int w,int h){
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(px(w),px(h));
         p.leftMargin=px(x); p.topMargin=px(y); root.addView(v,p);
@@ -62,15 +93,16 @@ public final class Home extends Activity {
         image=new ImageView(this);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(image,-1,-1);
-        loadWallpaper();
-        View shade=new View(this);
+        album=new Album(this,image,prefs);
+        hub=new Hub(this);
+        shade=new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x53050710,0x00050810,0x18050810,0x9b070913,0xff070911}));
         root.addView(shade,-1,-1);
-        TextView logo=new TextView(this);
+        logo=new TextView(this);
         text(logo,22,true); logo.setLetterSpacing(.24f); logo.setText("ORCA");
         place(logo,152,46,200,50);
-        View fin=new View(this){
+        fin=new View(this){
             @Override protected void onDraw(Canvas c){
                 Path p=new Path(); p.moveTo(1,31); p.quadTo(14,29,24,11); p.quadTo(29,2,45,2);
                 p.quadTo(35,10,39,22); p.quadTo(45,32,59,32); p.quadTo(39,38,25,29);
@@ -79,7 +111,7 @@ public final class Home extends Activity {
             }
         };
         place(fin,100,55,47,31);
-        TextClock clock=new TextClock(this);
+        clock=new TextClock(this);
         text(clock,27,false); clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         clock.setFormat12Hour("HH:mm"); clock.setFormat24Hour("HH:mm");
         place(clock,1375,46,119,50);
@@ -87,17 +119,24 @@ public final class Home extends Activity {
             final int index=i;
             Shortcut tool=new Shortcut(this,i);
             tools[i]=tool;
+            tool.setOnLongClickListener(v->{
+                if(index==2)hub.open("diag");
+                else if(index==1)pinInput();
+                else features();
+                return true;
+            });
             tool.setOnClickListener(v->{
                 if(index==0)library();
                 else if(index==1)inputs(false);
-                else open(new Intent(Settings.ACTION_SETTINGS));
+                else options();
             });
             tool.setOnFocusChangeListener((v,focus)->{
                 v.invalidate();
                 if(focus){
+                    watchBar.setVisibility(View.GONE);
                     title.setText(v.getContentDescription());
                     subtitle.setText(index==0?"Открыть или закрепить приложение":
-                            index==1?"Выбрать источник сигнала":"Открыть настройки телевизора");
+                            index==1?"Выбрать источник сигнала":"ОК · Меню Orca TV    Удерживайте ОК · Диагностика");
                 }
             });
             place(tool,1148+i*78,40,62,62);
@@ -106,6 +145,10 @@ public final class Home extends Activity {
         text(title,68,true); title.setLetterSpacing(-.04f); text(subtitle,24,false);
         subtitle.setTextColor(0xffe6e8ed);
         place(title,106,492,1370,92); place(subtitle,109,586,1370,46);
+        watchBar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        watchBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        place(watchBar,110,640,390,12);
+        watchBar.setVisibility(View.GONE);
         glass=new View(this); GradientDrawable band=new GradientDrawable();
         band.setCornerRadius(px(34)); band.setColor(0x33b5bdd4); band.setStroke(px(1.5f),0x44ffffff);
         glass.setBackground(band); place(glass,96,684,1408,151);
@@ -118,7 +161,7 @@ public final class Home extends Activity {
             tile.setOnLongClickListener(v->{edit(first+slot);return true;});
             tile.setOnFocusChangeListener((v,focus)->{
                 float z=focus?1.12f:1f;
-                v.animate().scaleX(z).scaleY(z).setDuration(155).start();
+                v.animate().scaleX(z).scaleY(z).setDuration(prefs.getBoolean("motion",true)?155:0).start();
                 if(focus) preview(first+slot);
                 v.invalidate();
             });
@@ -134,6 +177,9 @@ public final class Home extends Activity {
             save();
         }else if(!saved.isEmpty())Collections.addAll(pins,saved.split(","));
         showSlot(initial);
+        appearance();
+        resetIdle();
+        notification(getIntent());
     }
     private Intent launch(String pkg){
         PackageManager pm=getPackageManager();
@@ -172,59 +218,200 @@ public final class Home extends Activity {
         if(moveFrom>=0)hint="← →   Переместить     ОК   Сохранить     Назад   Отмена";
         else if(index==pins.size())hint="Выбрать из всех приложений";
         else if(XBOX.equals(pins.get(index)))hint=inputHint()+"   ·   Удерживайте ОК для меню";
+        else if(pins.get(index).startsWith("@hdmi:")||pins.get(index).startsWith("@game:"))hint="Переключить вход · Удерживайте ОК для меню";
+        else if(feature(pins.get(index))!=null)hint="Открыть раздел · Удерживайте ОК для меню";
+        else if(PACKAGES[0].equals(pins.get(index)))hint="ОК · Plex     Удерживайте ОК · Библиотека";
         else hint=(tile.intent==null?"Недоступно":"Открыть")+"   ·   Удерживайте ОК для меню";
         subtitle.setText(hint);
+        watchBar.setVisibility(View.GONE);
+        root.removeCallbacks(peek);
+        if(PACKAGES[0].equals(tile.getTag()))root.postDelayed(peek,650);
         counter.setText(pins.size()>=7?(index+1)+" / "+(pins.size()+1):"");
     }
-    private void loadWallpaper(){
-        decoder.execute(()->{
-            Bitmap bitmap=readWallpaper();
-            runOnUiThread(()->{
-                if(!isDestroyed())image.setImageBitmap(bitmap);
+    private void notification(Intent intent){
+        String cmd=intent.getStringExtra("screen");
+        intent.removeExtra("screen");
+        if("home".equals(cmd)||"downloads".equals(cmd))hub.open(cmd);
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(hub!=null)notification(intent);else setIntent(intent);
+    }
+    private void appearance(){
+        boolean show=prefs.getBoolean("logo",true)&&!galleryMode;
+        logo.setVisibility(show?View.VISIBLE:View.INVISIBLE);
+        fin.setVisibility(logo.getVisibility());
+        subtitle.setVisibility(prefs.getBoolean("hints",true)||moveFrom>=0?View.VISIBLE:View.INVISIBLE);
+        int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        boolean night=prefs.getBoolean("night",false)&&(hour>=22||hour<7);
+        image.setAlpha(1f);
+        image.setColorFilter(Color.argb(Math.min(190,prefs.getInt("dim",0)+(night?65:0)),0,0,0),
+                PorterDuff.Mode.SRC_OVER);
+        glass.setAlpha(prefs.getBoolean("contrast",false)?1:.88f);
+        ((GradientDrawable)glass.getBackground()).setColor(prefs.getBoolean("contrast",false)?0xc0161d29:0x39b5bdd4);
+    }
+    void gallery(){
+        galleryMode=!galleryMode;
+        for(int i=1;i<root.getChildCount();i++){
+            View child=root.getChildAt(i);
+            if(child==clock||child==shade||child.getVisibility()==View.GONE)continue;
+            child.setVisibility(galleryMode?View.INVISIBLE:View.VISIBLE);
+        }
+        text(clock,galleryMode?74:27,false);
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)clock.getLayoutParams();
+        lp.leftMargin=px(galleryMode?1070:1375);
+        lp.width=px(galleryMode?420:119);
+        lp.height=px(galleryMode?130:50);
+        clock.setLayoutParams(lp);
+        if(!galleryMode){showSlot(selected);appearance();resetIdle();}
+    }
+    private void resetIdle(){
+        if(root==null)return;
+        root.removeCallbacks(idle);
+        int minutes=prefs.getInt("idle",0);
+        if(minutes>0&&!galleryMode)root.postDelayed(idle,minutes*60000L);
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        if(galleryMode){
+            if(e.getAction()==KeyEvent.ACTION_UP)gallery();
+            return true;
+        }
+        if(e.getAction()==KeyEvent.ACTION_DOWN)resetIdle();
+        return super.dispatchKeyEvent(e);
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(root!=null&&focus){
+            resetIdle();
+            if(watchingPlex()){root.removeCallbacks(peek);root.postDelayed(peek,650);}
+        }
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(result!=RESULT_OK||data==null||hub==null)return;
+        if(request==Album.PICK)album.imported(data);
+        if(request==Hub.SPEECH){
+            ArrayList<String> words=data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if(words!=null&&!words.isEmpty())hub.speech(words.get(0));
+        }
+    }
+    private void features(){
+        menu("Разделы Orca TV",LABELS,i->runFeature(FEATURES[i]));
+    }
+    private void options(){
+        menu("Orca TV  ·  0.3",new String[]{"Разделы Orca TV","Настройки телевизора","Обои и альбом",
+                "Внешний вид","Закрепить HDMI","Уведомления","Диагностика","Памятка"},i->{
+            switch(i){
+                case 0:features();break;
+                case 1:open(new Intent(Settings.ACTION_SETTINGS));break;
+                case 2:album.menu();break;
+                case 3:style();break;
+                case 4:pinInput();break;
+                case 5:alerts();break;
+                case 6:hub.open("diag");break;
+                case 7:notice("Вниз — все приложения. Вверх — быстрые кнопки. Удерживайте ОК на плитке для меню, на решётке для разделов и на шестерёнке для диагностики. Домой — текущий системный лаунчер.");break;
+            }
+        });
+    }
+    private String toggleLabel(String key,String text,boolean def){
+        return text+"   ·   "+(prefs.getBoolean(key,def)?"вкл":"выкл");
+    }
+    private void flip(String key,boolean def){
+        prefs.edit().putBoolean(key,!prefs.getBoolean(key,def)).apply();
+    }
+    private void alerts(){
+        menu("Уведомления",new String[]{toggleLabel("alerts","Загрузки и звонок",false),
+                toggleLabel("quiet","Тихо с 23 до 8",true),"Системные настройки"},i->{
+            if(i==2){open(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));return;}
+            if(i==1)flip("quiet",true);
+            if(i==0){
+                flip("alerts",false);
+                if(prefs.getBoolean("alerts",false)&&Build.VERSION.SDK_INT>=33)
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},72);
+            }
+        });
+    }
+    private void style(){
+        String[] keys={"hints","logo","motion","contrast","night","history"};
+        String[] labels={"Подсказки","Логотип","Анимации","Контрастная панель","Ночной режим","История Plex на экране"};
+        String[] choices=new String[8];
+        for(int i=0;i<6;i++)choices[i]=toggleLabel(keys[i],labels[i],i<3);
+        choices[6]="Затемнение";
+        choices[7]="Заставка при простое";
+        menu("Оформление",choices,i->{
+            if(i<6){flip(keys[i],i<3);appearance();style();}
+            else if(i==6)menu("Затемнение",new String[]{"Нет","10%","20%","30%","40%"},v->{
+                prefs.edit().putInt("dim",v*25).apply();appearance();
+            });
+            else menu("Заставка",new String[]{"Выкл","1 мин","3 мин","5 мин","10 мин"},v->{
+                prefs.edit().putInt("idle",new int[]{0,1,3,5,10}[v]).apply();resetIdle();
             });
         });
     }
-    private Bitmap readWallpaper(){
-        java.io.File file=getFileStreamPath("wallpaper.jpg");
-        if(file.isFile()){
-            try{
-                BitmapRegionDecoder source=BitmapRegionDecoder.newInstance(file.getPath(),false);
-                if(source!=null){
-                    try{
-                        int w=source.getWidth(),h=source.getHeight();
-                        int width=Math.min(w,h*16/9),height=width*9/16;
-                        int left=(w-width)/2;
-                        // Lower framing for portrait photos, keeping the subject above the dock.
-                        int top=Math.round((h-height)*(h>w?.65f:.5f));
-                        BitmapFactory.Options opts=new BitmapFactory.Options();
-                        opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
-                        opts.inSampleSize=1;
-                        while(width/opts.inSampleSize>3840)opts.inSampleSize*=2;
-                        Bitmap result=source.decodeRegion(new Rect(left,top,left+width,top+height),opts);
-                        if(result!=null)return result;
-                    }finally{source.recycle();}
-                }
-            }catch(java.io.IOException|IllegalArgumentException ignored){
-                // Use the bundled landscape if the local image cannot be decoded.
-            }
-        }
-        return BitmapFactory.decodeResource(getResources(),R.drawable.fuji);
+    private void pinGame(){
+        TvInputInfo port=boundInput();
+        if(port==null){inputs(true);return;}
+        EditText text=new EditText(this);
+        text.setSingleLine();text.setHint("Название игры");
+        text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
+        new AlertDialog.Builder(this).setTitle("Избранное Xbox").setMessage("Ярлык откроет вход Xbox. Игру выберите на консоли.")
+            .setView(text).setPositiveButton("Закрепить",(d,i)->{
+                String label=text.getText().toString().trim();
+                if(label.isEmpty())return;
+                String key="@game:"+UUID.randomUUID();
+                prefs.edit().putString("name:"+key,label).apply();
+                pins.add(key);save();showSlot(pins.size()-1);
+            }).setNegativeButton("Отмена",null).show();
+    }
+    private void pinInput(){
+        List<TvInputInfo> ports=hdmi();
+        if(ports.isEmpty()){notice("Нет доступных HDMI");return;}
+        String[] names=new String[ports.size()];
+        for(int i=0;i<names.length;i++)names[i]=inputName(ports.get(i));
+        menu("Закрепить вход",names,i->{
+            String key="@hdmi:"+Uri.encode(ports.get(i).getId());
+            if(!pins.contains(key)){pins.add(key);save();}
+            showSlot(pins.indexOf(key));
+        });
+    }
+    private TvInputInfo pinned(String key){
+        String id=Uri.decode(key.substring(6));
+        for(TvInputInfo input:hdmi())if(id.equals(input.getId()))return input;
+        return null;
+    }
+    private void rename(String key){
+        EditText field=new EditText(this);
+        field.setSingleLine();
+        field.setText(prefs.getString("name:"+key,""));
+        field.setHint("Пустое поле вернёт исходное имя");
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
+        new AlertDialog.Builder(this).setTitle("Название плитки").setView(field)
+            .setPositiveButton("Сохранить",(d,i)->{
+                prefs.edit().putString("name:"+key,field.getText().toString().trim()).apply();
+                refreshIcons=true;showSlot(selected);refreshIcons=false;
+            }).setNegativeButton("Отмена",null).show();
+    }
+    @Override protected void onStop(){
+        if(album!=null)album.pause();
+        if(hub!=null)hub.stop();
+        root.removeCallbacks(idle);
+        super.onStop();
     }
     @Override protected void onResume(){
         super.onResume();
-        if(tiles[6]!=null){refreshIcons=true;showSlot(selected);refreshIcons=false;}
+        if(tiles[6]!=null){if(galleryMode)gallery();album.resume();refreshIcons=true;showSlot(selected);refreshIcons=false;appearance();resetIdle();}
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putInt("slot",selected);
     }
-    @Override protected void onDestroy(){decoder.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(album!=null)album.close();if(hub!=null)hub.destroy();super.onDestroy();}
     private void finishMove(boolean cancel){
         int target=selected;
         if(cancel){
             target=moveFrom;
             pins.add(target,pins.remove(selected));
         }else save();
-        moveFrom=-1;
+        moveFrom=-1;appearance();
         showSlot(target);
     }
     @Override public void onBackPressed(){
@@ -265,16 +452,25 @@ public final class Home extends Activity {
         if(index==pins.size()){library();return;}
         String pkg=pins.get(index);
         List<String> options=new ArrayList<>();
+        if(PACKAGES[0].equals(pkg))options.add("Библиотека Plex");
         if(pins.size()>1)options.add("Переместить");
         options.add("Убрать с главного экрана");
-        if(XBOX.equals(pkg))options.add("Выбрать вход Xbox");
+        if(XBOX.equals(pkg)){
+            options.add("Выбрать вход Xbox");options.add("Закрепить игру Xbox");
+        }
+        options.add("Переименовать");
+        if(!pkg.startsWith("@"))options.add("О приложении");
         options.add("Добавить приложение");
         String[] items=options.toArray(new String[0]);
         menu(tiles[index-first].name,items,i->{
             switch(items[i]){
-                case "Переместить":moveFrom=index;preview(index);break;
+                case "Библиотека Plex":hub.open("plex");break;
+                case "Переименовать":rename(pkg);break;
+                case "О приложении":open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+pkg)));break;
+                case "Переместить":moveFrom=index;appearance();preview(index);break;
                 case "Убрать с главного экрана":removePin(index);break;
                 case "Выбрать вход Xbox":inputs(true);break;
+                case "Закрепить игру Xbox":pinGame();break;
                 default:library();
             }
         });
@@ -282,7 +478,7 @@ public final class Home extends Activity {
     private void removePin(int index){
         pins.remove(index);save();showSlot(Math.min(index,Math.max(0,pins.size()-1)));
     }
-    private void menu(String label,String[] rows,java.util.function.IntConsumer onPick){
+    void menu(String label,String[] rows,java.util.function.IntConsumer onPick){
         menu(label,rows,null,onPick);
     }
     private void menu(String label,String[] rows,List<String> keys,java.util.function.IntConsumer onPick){
@@ -297,7 +493,7 @@ public final class Home extends Activity {
                     String pkg=keys.get(pos);
                     Drawable icon=null;
                     try{
-                        icon=XBOX.equals(pkg)?getDrawable(android.R.drawable.ic_media_play):
+                        icon=pkg.startsWith("@")?getDrawable(android.R.drawable.ic_media_play):
                                 getPackageManager().getApplicationIcon(pkg);
                     }catch(PackageManager.NameNotFoundException ignored){}
                     if(icon!=null)icon.setBounds(0,0,px(46),px(46));
@@ -318,17 +514,25 @@ public final class Home extends Activity {
         WindowManager.LayoutParams lp=window.getAttributes();
         lp.x=px(64);lp.width=px(640);window.setAttributes(lp);
     }
-    private void notice(String message){
+    void notice(String message){
         new AlertDialog.Builder(this).setTitle("Orca TV").setMessage(message).setPositiveButton("ОК",null).show();
     }
-    private void open(Intent intent){
+    void open(Intent intent){
         try{startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
         catch(ActivityNotFoundException|SecurityException ex){notice("Не удалось открыть. Проверьте доступность приложения или входа.");}
     }
     private void activate(int slot){
         if(moveFrom>=0){finishMove(false);return;}
         if(slot==pins.size()){library();return;}
-        if(XBOX.equals(pins.get(slot))){
+        String key=pins.get(slot);
+        if(key.startsWith("@game:")){
+            TvInputInfo port=boundInput();
+            if(port!=null)tune(port);else inputs(true);
+        }else if(key.startsWith("@hdmi:")){
+            TvInputInfo input=pinned(key);
+            if(input!=null)tune(input);else inputs(false);
+        }else if(feature(key)!=null)runFeature(feature(key));
+        else if(XBOX.equals(pins.get(slot))){
             TvInputInfo info=boundInput();
             if(info==null)inputs(true);else tune(info);
         }else{
@@ -347,6 +551,7 @@ public final class Home extends Activity {
             }
         }
         labels.put(XBOX,"Xbox · HDMI");
+        for(int i=0;i<FEATURES.length;i++)labels.put("@"+FEATURES[i],LABELS[i]);
         List<String> keys=new ArrayList<>(labels.keySet());
         java.text.Collator order=java.text.Collator.getInstance(new Locale("ru"));
         keys.sort((a,b)->order.compare(labels.get(a),labels.get(b)));
@@ -362,7 +567,8 @@ public final class Home extends Activity {
                 if(choice==1){
                     if(index<0){pins.add(pkg);save();showSlot(pins.size()-1);}
                     else removePin(index);
-                }else if(XBOX.equals(pkg)){
+                }else if(feature(pkg)!=null)runFeature(feature(pkg));
+                else if(XBOX.equals(pkg)){
                     TvInputInfo input=boundInput();
                     if(input==null)inputs(true);else tune(input);
                 }else{
@@ -438,6 +644,13 @@ public final class Home extends Activity {
             icon=null;intent=null;
             if(key==null){
                 slot=5;name="Добавить приложение";
+            }else if(feature(key)!=null){
+                slot=6;
+                if(key.startsWith("@game:"))name="Xbox";
+                else if(key.startsWith("@hdmi:")){
+                    TvInputInfo port=pinned(key);
+                    name=port==null?"HDMI":inputName(port);
+                }else name=LABELS[Arrays.asList(FEATURES).indexOf(feature(key))];
             }else{
                 if(slot<0)slot=4;
                 name=slot==4?key:NAMES[slot];
@@ -450,11 +663,13 @@ public final class Home extends Activity {
                     }catch(PackageManager.NameNotFoundException ignored){}
                 }
             }
+            String alias=prefs.getString("name:"+key,"");
+            if(!alias.isEmpty())name=alias;
             setContentDescription(name);invalidate();
         }
         @Override protected void onDraw(Canvas c){
             c.save();c.scale(getWidth()/178f,getHeight()/115f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(slot==5?0x55232a39:COLORS[slot]);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(slot==5?0x55232a39:slot==6?0xff25354b:COLORS[slot]);
             c.drawRoundRect(4,4,174,111,17,17,paint);
             if(isFocused()){
                 paint.setColor(Color.WHITE);paint.setStrokeWidth(2.5f);paint.setStyle(Paint.Style.STROKE);
@@ -468,7 +683,12 @@ public final class Home extends Activity {
             paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
             paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(42);
-            if(slot==0){
+            if(slot==6){
+                String code=feature((String)getTag());
+                String label=code.startsWith("game:")?"Xbox":code.startsWith("hdmi:")?"HDMI":new String[]{"Plex","Дом","↓","✦","CPU","Фото"}[Arrays.asList(FEATURES).indexOf(code)];
+                paint.setTextSize(label.length()>1?32:55);
+                c.drawText(label,89,label.length()>1?69:76,paint);
+            }else if(slot==0){
                 c.drawText("Ple",78,72,paint);paint.setColor(0xffffb629);c.drawText("x",121,72,paint);
             }else if(slot==1){
                 paint.setColor(0xfffa1220);c.drawRoundRect(17,44,55,71,7,7,paint);
