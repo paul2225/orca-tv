@@ -18,13 +18,17 @@ final class Album {
     private final SharedPreferences prefs;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler ui=new Handler(Looper.getMainLooper());
-    private int generation;
+    private int generation,dim=-1;
     private final Runnable tick=()->step(true);
     private final Random rng=new Random();
     private boolean active;
     Album(Home home,ImageView view,SharedPreferences prefs){
         this.home=home;this.view=view;this.prefs=prefs;
         resume();
+    }
+    void setDim(int value){
+        if(dim==value)return;
+        dim=value;
         display(prefs.getString("wall",MAIN));
     }
     void resume(){active=true;schedule();}
@@ -57,11 +61,23 @@ final class Album {
         display(name);schedule();
     }
     private void display(String name){
-        int request=++generation;
+        int request=++generation,darkness=dim;
         worker.execute(()->{
             Bitmap bitmap=decode(name);
+            // Compose once on the worker. Only the decoded copy is modified.
+            if(bitmap==null)return;
+            Canvas canvas=new Canvas(bitmap);
+            if(darkness>0)canvas.drawColor(Color.argb(darkness,0,0,0));
+            Paint shade=new Paint();
+            shade.setShader(new LinearGradient(0,0,0,bitmap.getHeight(),
+                new int[]{0x53050710,0x00050810,0x18050810,0x9b070913,0xff070911},
+                null,Shader.TileMode.CLAMP));
+            canvas.drawPaint(shade);
+            bitmap.prepareToDraw();
             ui.post(()->{
                 if(request!=generation||home.isDestroyed())return;
+                view.animate().cancel();
+                view.setAlpha(1f);
                 view.setImageBitmap(bitmap);
                 if(prefs.getBoolean("motion",true)){
                     view.setAlpha(.75f);view.animate().alpha(1).setDuration(350).start();
@@ -70,6 +86,9 @@ final class Album {
         });
     }
     private Bitmap decode(String name){
+        BitmapFactory.Options opts=new BitmapFactory.Options();
+        opts.inMutable=true;
+        opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
         if(name.endsWith(".jpg")&&!name.contains("/")){
             File file=home.getFileStreamPath(name);
             if(file.isFile())try{
@@ -78,17 +97,16 @@ final class Album {
                     int w=src.getWidth(),h=src.getHeight();
                     int width=Math.min(w,h*16/9),height=width*9/16;
                     int x=(w-width)/2,y=Math.round((h-height)*(h>w?.65f:.5f));
-                    BitmapFactory.Options opts=new BitmapFactory.Options();
-                    opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
                     opts.inSampleSize=1;
                     while(width/opts.inSampleSize>3840)opts.inSampleSize*=2;
                     Bitmap bitmap=src.decodeRegion(new Rect(x,y,x+width,y+height),opts);
-                    if(bitmap!=null)return bitmap;
+                    if(bitmap!=null)return bitmap.isMutable()?bitmap:bitmap.copy(Bitmap.Config.ARGB_8888,true);
                 }finally{src.recycle();}
             }catch(IOException|RuntimeException ignored){}
         }
+        opts.inSampleSize=1;
         return BitmapFactory.decodeResource(home.getResources(),
-            name.equals("coast")?R.drawable.coast:name.equals("arch")?R.drawable.arch:R.drawable.fuji);
+            name.equals("coast")?R.drawable.coast:name.equals("arch")?R.drawable.arch:R.drawable.fuji,opts);
     }
     void menu(){
         int interval=prefs.getInt("rotation",0);

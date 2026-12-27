@@ -27,7 +27,7 @@ public final class Home extends Activity {
     private TextView counter;
     private Album album;
     private Hub hub;
-    private View shade,fin;
+    private View fin;
     private TextView logo;
     private TextClock clock;
     private boolean galleryMode;
@@ -59,7 +59,6 @@ public final class Home extends Activity {
     private int selected;
     private float scale;
     private FrameLayout root;
-    private ImageView image;
     private TextView title,subtitle;
     private final Tile[] tiles=new Tile[7];
     private SharedPreferences prefs;
@@ -90,15 +89,11 @@ public final class Home extends Activity {
         });
     }
     private void layout(int initial){
-        image=new ImageView(this);
+        ImageView image=new ImageView(this);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         root.addView(image,-1,-1);
         album=new Album(this,image,prefs);
         hub=new Hub(this);
-        shade=new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x53050710,0x00050810,0x18050810,0x9b070913,0xff070911}));
-        root.addView(shade,-1,-1);
         logo=new TextView(this);
         text(logo,22,true); logo.setLetterSpacing(.24f); logo.setText("ORCA");
         place(logo,152,46,200,50);
@@ -161,7 +156,7 @@ public final class Home extends Activity {
             tile.setOnLongClickListener(v->{edit(first+slot);return true;});
             tile.setOnFocusChangeListener((v,focus)->{
                 float z=focus?1.12f:1f;
-                v.animate().scaleX(z).scaleY(z).setDuration(prefs.getBoolean("motion",true)?155:0).start();
+                v.animate().scaleX(z).scaleY(z).setDuration(prefs.getBoolean("motion",true)?100:0).start();
                 if(focus) preview(first+slot);
                 v.invalidate();
             });
@@ -203,11 +198,13 @@ public final class Home extends Activity {
                 t.update(first+i);
             }
         }
-        tiles[selected-first].requestFocus();
-        preview(selected);
+        Tile target=tiles[selected-first];
+        // New focus triggers preview in the listener. Scrolling can reuse the focused view.
+        if(target.isFocused()||!target.requestFocus())preview(selected);
     }
     private void position(View v,int x,int width){
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)v.getLayoutParams();
+        if(lp.leftMargin==px(x)&&lp.width==px(width))return;
         lp.leftMargin=px(x);lp.width=px(width);v.setLayoutParams(lp);
     }
     private void preview(int index){
@@ -244,9 +241,7 @@ public final class Home extends Activity {
         subtitle.setVisibility(prefs.getBoolean("hints",true)||moveFrom>=0?View.VISIBLE:View.INVISIBLE);
         int hour=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         boolean night=prefs.getBoolean("night",false)&&(hour>=22||hour<7);
-        image.setAlpha(1f);
-        image.setColorFilter(Color.argb(Math.min(190,prefs.getInt("dim",0)+(night?65:0)),0,0,0),
-                PorterDuff.Mode.SRC_OVER);
+        album.setDim(Math.min(190,prefs.getInt("dim",0)+(night?65:0)));
         glass.setAlpha(prefs.getBoolean("contrast",false)?1:.88f);
         ((GradientDrawable)glass.getBackground()).setColor(prefs.getBoolean("contrast",false)?0xc0161d29:0x39b5bdd4);
     }
@@ -254,7 +249,7 @@ public final class Home extends Activity {
         galleryMode=!galleryMode;
         for(int i=1;i<root.getChildCount();i++){
             View child=root.getChildAt(i);
-            if(child==clock||child==shade||child.getVisibility()==View.GONE)continue;
+            if(child==clock||child.getVisibility()==View.GONE)continue;
             child.setVisibility(galleryMode?View.INVISIBLE:View.VISIBLE);
         }
         text(clock,galleryMode?74:27,false);
