@@ -337,7 +337,7 @@ public final class Home extends Activity {
     }
     private void overlay(){
         if(Settings.canDrawOverlays(this)){Panel.show(getApplicationContext());return;}
-        new AlertDialog.Builder(this).setTitle("Панель поверх видео")
+        new Prompt(this).setTitle("Панель поверх видео")
             .setMessage("Разрешите Orca TV показ поверх приложений. Затем открывайте панель с iPhone в разделе «Телевизор». Кнопки пульта не переназначаются.")
             .setPositiveButton("Открыть настройки",(d,i)->open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))))
             .setNegativeButton("Позже",null).show();
@@ -526,7 +526,7 @@ public final class Home extends Activity {
         EditText text=new EditText(this);
         text.setSingleLine();text.setHint("Название игры");
         text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
-        new AlertDialog.Builder(this).setTitle("Избранное Xbox").setMessage("Ярлык откроет вход Xbox. Игру выберите на консоли.")
+        new Prompt(this).setTitle("Избранное Xbox").setMessage("Ярлык откроет вход Xbox. Игру выберите на консоли.")
             .setView(text).setPositiveButton("Закрепить",(d,i)->{
                 String label=text.getText().toString().trim();
                 if(label.isEmpty())return;
@@ -557,7 +557,7 @@ public final class Home extends Activity {
         field.setText(prefs.getString("name:"+key,""));
         field.setHint("Пустое поле вернёт исходное имя");
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
-        new AlertDialog.Builder(this).setTitle("Название плитки").setView(field)
+        new Prompt(this).setTitle("Название плитки").setView(field)
             .setPositiveButton("Сохранить",(d,i)->{
                 prefs.edit().putString("name:"+key,field.getText().toString().trim()).apply();
                 refreshIcons=true;showSlot(selected);refreshIcons=false;
@@ -703,7 +703,7 @@ public final class Home extends Activity {
         lp.x=px(64);lp.width=px(640);window.setAttributes(lp);
     }
     void notice(String message){
-        new AlertDialog.Builder(this).setTitle("Orca TV").setMessage(message).setPositiveButton("ОК",null).show();
+        new Prompt(this).setTitle("Orca TV").setMessage(message).setPositiveButton("ОК",null).show();
     }
     void open(Intent intent){
         try{startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
@@ -728,18 +728,22 @@ public final class Home extends Activity {
             if(intent!=null)open(intent);else edit(slot);
         }
     }
-    private void library(){
-        PackageManager pm=getPackageManager();
+    static Map<String,String> catalog(Context context){
+        PackageManager pm=context.getPackageManager();
         Map<String,String> labels=new HashMap<>();
         for(String category:new String[]{Intent.CATEGORY_LAUNCHER,Intent.CATEGORY_LEANBACK_LAUNCHER}){
             Intent query=new Intent(Intent.ACTION_MAIN).addCategory(category);
             for(ResolveInfo r:pm.queryIntentActivities(query,0)){
                 String pkg=r.activityInfo.packageName;
-                if(!pkg.equals(getPackageName())&&r.activityInfo.exported)labels.put(pkg,r.loadLabel(pm).toString());
+                if(!pkg.equals(context.getPackageName())&&r.activityInfo.exported)labels.put(pkg,r.loadLabel(pm).toString());
             }
         }
         labels.put(XBOX,"Xbox · HDMI");
         for(int i=0;i<FEATURES.length;i++)labels.put("@"+FEATURES[i],LABELS[i]);
+        return labels;
+    }
+    private void library(){
+        Map<String,String> labels=catalog(this);
         List<String> keys=new ArrayList<>(labels.keySet());
         java.text.Collator order=java.text.Collator.getInstance(new Locale("ru"));
         keys.sort((a,b)->order.compare(labels.get(a),labels.get(b)));

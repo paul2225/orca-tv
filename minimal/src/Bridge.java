@@ -24,7 +24,7 @@ public final class Bridge extends ContentProvider {
         if("r".equals(mode)&&("/layout".equals(uri.getPath())||"/schedule".equals(uri.getPath()))){
             return openPipeHelper(uri,"application/json",null,null,(fd,u,t,b,o)->{
                 try(OutputStream stream=new ParcelFileDescriptor.AutoCloseOutputStream(fd)){
-                    String value="/layout".equals(u.getPath())?LayoutStore.snapshot(getContext()).toString():
+                    String value="/layout".equals(u.getPath())?LayoutStore.snapshot(getContext(),true).toString():
                         getContext().getSharedPreferences("runtime",0).getString("schedule","");
                     stream.write(value.getBytes(StandardCharsets.UTF_8));
                 }catch(Exception ignored){}
@@ -35,6 +35,7 @@ public final class Bridge extends ContentProvider {
                 try(OutputStream stream=new ParcelFileDescriptor.AutoCloseOutputStream(fd)){
                     JSONObject request=out.poll(7,TimeUnit.SECONDS);
                     if(request==null)request=new JSONObject();
+                    request.put("layoutVersion",1);
                     request.put("alerts",getContext().getSharedPreferences("dock",0).getBoolean("alerts",false));
                     SharedPreferences settings=getContext().getSharedPreferences("dock",0);
                     request.put("aerial",getContext().getFileStreamPath(Aerial.FILE).isFile()?settings.getString("aerialHash",""):"");
@@ -62,6 +63,7 @@ public final class Bridge extends ContentProvider {
                         data.write(buf,0,n);
                     }
                     JSONObject reply=new JSONObject(data.toString("UTF-8"));
+                    if(settingsWrite&&reply.has("access")){LocalApi.setup(getContext(),reply);return;}
                     MAIN.post(()->{
                         if(settingsWrite){LayoutStore.apply(getContext(),reply);return;}
                         if(Panel.reply(reply))return;

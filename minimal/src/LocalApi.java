@@ -15,16 +15,18 @@ import java.io.*;
 /** Only idempotent reads may fall back to the paired shell transport. */
 final class LocalApi {
     static final ExecutorService worker=Executors.newFixedThreadPool(2);
+    static volatile String receipt="";
     static void setup(Context c,JSONObject data)throws Exception{
         String origin=data.getString("origin");
         if(!origin.matches("https://192[.]168[.][0-9]{1,3}[.][0-9]{1,3}:3443"))return;
-        c.getSharedPreferences("localApi",0).edit().putString("origin",origin)
-            .putString("access",data.getString("access")).putString("cert",data.getString("cert")).apply();
+        if(c.getSharedPreferences("localApi",0).edit().putString("origin",origin)
+            .putString("access",data.getString("access")).putString("cert",data.getString("cert"))
+            .commit())receipt=data.getString("provision");
     }
     static void send(Context c,JSONObject request,java.util.function.BooleanSupplier valid){
         String cmd=request.optString("cmd");
         SharedPreferences cfg=c.getSharedPreferences("localApi",0);
-        if(!cmd.matches("shelves|lookup|new|continue|series|picks")||!cfg.contains("access")){
+        if(!cmd.matches("shelves|lookup|new|continue|series|picks|plex|peek|find|season|downloads|read:[a-f0-9]{28}")||!cfg.contains("access")){
             Bridge.out.offer(request);return;
         }
         worker.execute(()->{

@@ -40,7 +40,7 @@ final class Hub {
         EditText text=new EditText(home);
         text.setSingleLine();text.setHint(hint);text.setText(value);
         text.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});
-        dialog=new AlertDialog.Builder(home).setTitle(title).setMessage(hint).setView(text)
+        dialog=new Prompt(home).setTitle(title).setMessage(hint).setView(text)
                 .setPositiveButton("Отправить",(d,i)->{
                     String s=text.getText().toString().trim();
                     if(!s.isEmpty())request(cmd,s);
@@ -115,7 +115,7 @@ final class Hub {
         cancel();
         String id=UUID.randomUUID().toString();
         pending=id;
-        dialog=new AlertDialog.Builder(home).setTitle("Orca TV")
+        dialog=new Prompt(home).setTitle("Orca TV")
                 .setMessage("Запрос на домашний сервер…")
                 .setNegativeButton("Закрыть",(d,i)->cancel()).setOnCancelListener(d->cancel()).show();
         Bridge.receive=reply->{

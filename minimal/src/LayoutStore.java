@@ -23,7 +23,7 @@ final class LayoutStore {
         }
         return true;
     }
-    static JSONObject snapshot(Context context)throws Exception{
+    static JSONObject snapshot(Context context,boolean catalog)throws Exception{
         SharedPreferences p=context.getSharedPreferences("dock",0);
         Map<String,?> all=p.getAll();
         JSONObject settings=new JSONObject(),labels=new JSONObject();
@@ -38,9 +38,12 @@ final class LayoutStore {
             labels.put(pin,title);
         }
         long age=System.currentTimeMillis()-p.getLong("batteryAt",0);
-        return new JSONObject().put("version",1).put("settings",settings).put("labels",labels)
+        JSONObject result=new JSONObject().put("version",1).put("settings",settings).put("labels",labels)
             .put("revision",settings.toString()).put("overlay",Settings.canDrawOverlays(context))
             .put("battery",age>=0&&age<900000&&p.getBoolean("keepRemote",false)?p.getInt("battery",-1):-1);
+        result.put("provision",LocalApi.receipt);
+        if(catalog)result.put("available",new JSONObject(Home.catalog(context)));
+        return result;
     }
     static void apply(Context context,JSONObject data){
         try{
@@ -49,8 +52,7 @@ final class LayoutStore {
                 context.getSharedPreferences("runtime",0).edit().putString("schedule",data.getString("schedule")).apply();
                 return;
             }
-            if(data.has("access")){LocalApi.setup(context,data);return;}
-            JSONObject old=snapshot(context);
+            JSONObject old=snapshot(context,false);
             if(!old.getString("revision").equals(data.getString("before")))return;
             JSONObject settings=data.getJSONObject("settings");
             if(!settings.has("pins"))return;
