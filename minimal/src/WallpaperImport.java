@@ -11,15 +11,22 @@ import java.io.*;
 public final class WallpaperImport extends ContentProvider {
     @Override public boolean onCreate(){return true;}
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
+        boolean video=uri.getPath().matches("/video/[0-9a-f]{64}");
         boolean pool=uri.getPath().matches("/pool/([0-9]|1[01])/[0-9a-f]{64}");
-        if(Binder.getCallingUid()!=2000 || !(pool||"/photo".equals(uri.getPath())||"/album".equals(uri.getPath()))
+        if(Binder.getCallingUid()!=2000 || !(video||pool||"/photo".equals(uri.getPath())||"/album".equals(uri.getPath()))
                 || !("w".equals(mode)||"wt".equals(mode)))throw new SecurityException();
         Context context=getContext();
 
         try{
-            File incoming=File.createTempFile("photo",".jpg",context.getFilesDir());
+            File incoming=File.createTempFile("photo",video?".mp4":".jpg",context.getFilesDir());
             return ParcelFileDescriptor.open(incoming,ParcelFileDescriptor.MODE_WRITE_ONLY,
                 new Handler(Looper.getMainLooper()),error->{
+                    if(video){
+                        new Thread(()->{
+                            if(error!=null||!Aerial.install(context,incoming,uri.getLastPathSegment()))incoming.delete();
+                        }).start();
+                        return;
+                    }
                     if(error==null&&pool){
                         new Thread(()->{
                             if(!cache(context,incoming,uri))incoming.delete();

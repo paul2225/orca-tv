@@ -139,7 +139,7 @@ final class Hub {
                     if(id.equals(pending)&&!home.isDestroyed()){
                         cancel();
                         if(reply.optBoolean("launch"))go("launch");
-                        else if(reply.has("field"))input(reply.optString("title"),reply.optString("text"),reply.optString("field"),"");
+                        else if(reply.has("field"))input(reply.optString("title"),reply.optString("text"),reply.optString("field"),reply.optString("value"));
                         else render(reply,image);
                     }
                 });
@@ -153,7 +153,7 @@ final class Hub {
             if(id.equals(pending)){
                 cancel();home.notice("Нет ответа сервера. Уже принятая команда могла выполниться.");
             }
-        },cmd.matches("search|question|[0-9a-f]{28}")?115000:35000);
+        },cmd.matches("film|search|question|[0-9a-f]{28}")?115000:35000);
     }
     private TextView label(String value,int sp){
         TextView t=new TextView(home);t.setText(value);t.setTextColor(Color.WHITE);

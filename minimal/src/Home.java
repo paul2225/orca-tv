@@ -30,12 +30,19 @@ public final class Home extends Activity {
     private View fin;
     private TextView logo;
     private TextClock clock;
+    private TextView battery;
+    private final Aerial aerial=new Aerial();
+    private final SharedPreferences.OnSharedPreferenceChangeListener changes=(settings,key)->{
+        if("batteryAt".equals(key)||"keepRemote".equals(key))showBattery();
+        if("aerialHash".equals(key))resetIdle();
+    };
     private boolean galleryMode;
     private ProgressBar watchBar;
     private Shelves shelves;
     private final Runnable checkNight=new Runnable(){
         public void run(){
             if(album!=null)updateDim();
+            showBattery();
             root.postDelayed(this,60000);
         }
     };
@@ -61,7 +68,7 @@ public final class Home extends Activity {
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(44));
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setText(card.title);
-        subtitle.setText("ОК  Открыть в Plex     Назад  К приложениям");
+        subtitle.setText(card.cmd.startsWith("resume:")?"ОК  Продолжить просмотр     Назад  К приложениям":"ОК  Открыть в Plex     Назад  К приложениям");
         watchBar.setProgress(card.progress);
         watchBar.setVisibility(card.progress>0?View.VISIBLE:View.GONE);
     }
@@ -76,14 +83,14 @@ public final class Home extends Activity {
                 &&PACKAGES[0].equals(pins.get(selected))&&getCurrentFocus() instanceof Tile
                 &&prefs.getBoolean("history",true);
     }
-    private static final String[] FEATURES={"plex","home","downloads","monet","diag","album"};
-    private static final String[] LABELS={"Моя библиотека Plex","Дом","Загрузки","Monet","Диагностика","Фото"};
+    private static final String[] FEATURES={"plex","home","downloads","monet","diag","album","find","quick"};
+    private static final String[] LABELS={"Моя библиотека Plex","Дом","Загрузки","Monet","Диагностика","Фото","Найти фильм или сериал","Быстрый доступ"};
     private final Runnable idle=()->{if(hasWindowFocus()&&!galleryMode&&moveFrom<0)gallery();};
     private String feature(String key){
         return key!=null&&key.startsWith("@")&&!key.equals(XBOX)?key.substring(1):null;
     }
     private void runFeature(String cmd){
-        if(cmd.equals("album"))album.menu();else hub.open(cmd);
+        if(cmd.equals("album"))album.menu();else if(cmd.equals("quick"))quick();else hub.open(cmd);
     }
     private int selected;
     private float scale;
@@ -140,6 +147,11 @@ public final class Home extends Activity {
         text(clock,27,false); clock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         clock.setFormat12Hour("HH:mm"); clock.setFormat24Hour("HH:mm");
         place(clock,1375,46,119,50);
+        battery=new TextView(this);
+        text(battery,21,false);battery.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        battery.setTextColor(0xffffcc83);place(battery,872,46,251,50);
+        prefs.registerOnSharedPreferenceChangeListener(changes);
+        showBattery();
         for(int i=0;i<tools.length;i++){
             final int index=i;
             Shortcut tool=new Shortcut(this,i);
@@ -162,7 +174,7 @@ public final class Home extends Activity {
                     watchBar.setVisibility(View.GONE);
                     title.setText(v.getContentDescription());
                     subtitle.setText(index==0?"Открыть или закрепить приложение":
-                            index==1?"Выбрать источник сигнала":"ОК · Меню Orca TV    Удерживайте ОК · Диагностика");
+                            index==1?"Выбрать источник сигнала":"ОК · Настройки    Меню · Быстрый доступ    Удерживайте ОК · Диагностика");
                 }
             });
             place(tool,1148+i*78,40,62,62);
@@ -286,8 +298,57 @@ public final class Home extends Activity {
         boolean night=prefs.getBoolean("night",true)&&(hour>=22||hour<7);
         album.setDim(Math.min(190,prefs.getInt("dim",0)+(night?65:0)));
     }
+    private int batteryLevel(){
+        long age=System.currentTimeMillis()-prefs.getLong("batteryAt",0);
+        return prefs.getBoolean(RemoteService.KEY,false)&&age>=0&&age<900000?prefs.getInt("battery",-1):-1;
+    }
+    private void showBattery(){
+        if(battery==null)return;
+        int n=batteryLevel();
+        battery.setText("Пульт  "+n+"%");
+        battery.setVisibility(!galleryMode&&n>=0&&n<=20?View.VISIBLE:View.GONE);
+    }
+    private void quick(){
+        int n=batteryLevel();
+        menu("Быстрый доступ"+(n<0?"":"    ·    Пульт "+n+"%"),new String[]{
+            "Таймер сна","Найти фильм или сериал","Источники HDMI","Освещение","Звук","Изображение","Заставка","Настройки телевизора"},i->{
+            switch(i){
+                case 0:hub.open("timer");break;
+                case 1:hub.open("find");break;
+                case 2:inputs(false);break;
+                case 3:hub.open("lights");break;
+                case 4:systemPanel(Settings.ACTION_SOUND_SETTINGS);break;
+                case 5:systemPanel(Settings.ACTION_DISPLAY_SETTINGS);break;
+                case 6:saver();break;
+                default:open(new Intent(Settings.ACTION_SETTINGS));
+            }
+        });
+    }
+    private void systemPanel(String action){
+        try{startActivity(new Intent(action));}
+        catch(ActivityNotFoundException|SecurityException ex){open(new Intent(Settings.ACTION_SETTINGS));}
+    }
+    private int idleMinutes(){return prefs.getInt("idle",getFileStreamPath(Aerial.FILE).isFile()?3:0);}
+    private void saver(){
+        int m=idleMinutes();
+        boolean available=getFileStreamPath(Aerial.FILE).isFile();
+        menu("Заставка",new String[]{
+                "Начать через   ·   "+(m==0?"выкл":m+" мин"),
+                "Фон   ·   "+(available&&prefs.getBoolean("video",true)?"Видео":"Фото"),
+                "Посмотреть сейчас","Об источнике видео"},i->{
+            if(i==0)menu("При простое на главном экране",new String[]{"Выкл","1 мин","3 мин","5 мин","10 мин"},v->{
+                prefs.edit().putInt("idle",new int[]{0,1,3,5,10}[v]).apply();resetIdle();saver();
+            });
+            if(i==1){
+                if(!available){notice("Видео ещё не загружено. Пока доступны фото.");return;}
+                flip("video",true);saver();
+            }
+            if(i==2)gallery();
+            if(i==3)notice("Гора Хиэй, Япония · Benlisquare\nDrone flyover video of Mount Hiei · Wikimedia Commons\nФрагмент замедлен и перекодирован. CC BY-SA 4.0\ncreativecommons.org/licenses/by-sa/4.0/");
+        });
+    }
     void gallery(){
-        if(!galleryMode)hideShelves();
+        if(!galleryMode)hideShelves();else aerial.stop();
         galleryMode=!galleryMode;
         for(int i=1;i<root.getChildCount();i++){
             View child=root.getChildAt(i);
@@ -300,17 +361,23 @@ public final class Home extends Activity {
         lp.width=px(galleryMode?420:119);
         lp.height=px(galleryMode?130:50);
         clock.setLayoutParams(lp);
+        showBattery();
+        if(galleryMode&&prefs.getBoolean("video",true))aerial.start(root);
         if(!galleryMode){showSlot(selected);appearance();resetIdle();}
     }
     private void resetIdle(){
         if(root==null)return;
         root.removeCallbacks(idle);
-        int minutes=prefs.getInt("idle",0);
+        int minutes=idleMinutes();
         if(minutes>0&&!galleryMode)root.postDelayed(idle,minutes*60000L);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(galleryMode){
             if(e.getAction()==KeyEvent.ACTION_UP)gallery();
+            return true;
+        }
+        if(e.getKeyCode()==KeyEvent.KEYCODE_MENU&&hub!=null){
+            if(e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled())quick();
             return true;
         }
         if(e.getAction()==KeyEvent.ACTION_DOWN)resetIdle();
@@ -360,9 +427,9 @@ public final class Home extends Activity {
         menu("Разделы Orca TV",LABELS,i->runFeature(FEATURES[i]));
     }
     private void options(){
-        menu("Orca TV  ·  0.5",new String[]{"Пульт iPhone",toggleLabel(RemoteService.KEY,"Не усыплять пульт",false),"Разделы Orca TV","Настройки телевизора","Обои и альбом",
+        menu("Orca TV  ·  0.6",new String[]{"Быстрый доступ","Пульт iPhone",toggleLabel(RemoteService.KEY,"Не усыплять пульт",false),"Разделы Orca TV","Настройки телевизора","Обои и альбом",
                 "Внешний вид","Закрепить HDMI","Уведомления","Диагностика","Памятка"},i->{
-            switch(i-2){
+            switch(i-3){
                 case -2:hub.open("remote");break;
                 case -1:remotePower();break;
                 case 0:features();break;
@@ -372,6 +439,7 @@ public final class Home extends Activity {
                 case 4:pinInput();break;
                 case 5:alerts();break;
                 case 6:hub.open("diag");break;
+                case -3:quick();break;
                 case 7:notice("Вниз — все приложения. Вверх — быстрые кнопки. Удерживайте ОК на плитке для меню, на решётке для разделов и на шестерёнке для диагностики. Домой — текущий системный лаунчер.");break;
             }
         });
@@ -430,9 +498,7 @@ public final class Home extends Activity {
             else if(i==6)menu("Затемнение",new String[]{"Нет","10%","20%","30%","40%"},v->{
                 prefs.edit().putInt("dim",v*25).apply();appearance();
             });
-            else menu("Заставка",new String[]{"Выкл","1 мин","3 мин","5 мин","10 мин"},v->{
-                prefs.edit().putInt("idle",new int[]{0,1,3,5,10}[v]).apply();resetIdle();
-            });
+            else saver();
         });
     }
     private void pinGame(){
@@ -479,6 +545,7 @@ public final class Home extends Activity {
             }).setNegativeButton("Отмена",null).show();
     }
     @Override protected void onStop(){
+        aerial.stop();
         if(album!=null)album.pause();
         if(hub!=null)hub.stop();
         root.removeCallbacks(idle);root.removeCallbacks(peek);root.removeCallbacks(checkNight);
@@ -487,6 +554,7 @@ public final class Home extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        showBattery();
         if(!RemoteService.allowed(this))prefs.edit().remove(RemoteService.KEY).apply();
         else RemoteService.restore(this);
         root.removeCallbacks(checkNight);root.postDelayed(checkNight,60000);
@@ -495,7 +563,7 @@ public final class Home extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putInt("slot",selected);
     }
-    @Override protected void onDestroy(){if(album!=null)album.close();if(hub!=null)hub.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){aerial.stop();prefs.unregisterOnSharedPreferenceChangeListener(changes);if(album!=null)album.close();if(hub!=null)hub.destroy();super.onDestroy();}
     private void finishMove(boolean cancel){
         int target=selected;
         if(cancel){

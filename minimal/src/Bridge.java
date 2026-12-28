@@ -28,6 +28,7 @@ public final class Bridge extends ContentProvider {
                     if(request==null)request=new JSONObject();
                     request.put("alerts",getContext().getSharedPreferences("dock",0).getBoolean("alerts",false));
                     SharedPreferences settings=getContext().getSharedPreferences("dock",0);
+                    request.put("aerial",getContext().getFileStreamPath(Aerial.FILE).isFile()?settings.getString("aerialHash",""):"");
                     JSONArray pool=new JSONArray();
                     for(int i=0;i<settings.getInt("poolSize",0);i++){
                         String key="pool-"+i+".jpg";

@@ -15,7 +15,7 @@ final class Shelves extends View {
         Bitmap image;
         Card(JSONObject m,String server){
             title=m.optString("title");
-            cmd="plex:"+server+":"+m.optString("key");
+            cmd=(m.optBoolean("resume")?"resume:":"plex:"+server+":")+m.optString("key");
             progress=m.optInt("progress");
             try{
                 byte[] b=Base64.decode(m.optString("picture"),Base64.DEFAULT);

@@ -20,6 +20,13 @@ final class Glyph extends Drawable {
         Rect b=getBounds();c.save();c.translate(b.left,b.top);c.scale(b.width()/40f,b.height()/40f);
         Path path=new Path();
         switch(key){
+            case "find":
+                c.drawCircle(17,17,11,p);c.drawLine(25,25,35,35,p);break;
+            case "quick":
+                for(int i=0;i<3;i++){
+                    int y=9+11*i,x=i==1?25:14;
+                    c.drawLine(5,y,x-4,y,p);c.drawCircle(x,y,4,p);c.drawLine(x+4,y,35,y,p);
+                }break;
             case "home":
                 path.moveTo(3,18);path.lineTo(20,4);path.lineTo(37,18);
                 path.moveTo(7,16);path.lineTo(7,35);path.lineTo(16,35);path.lineTo(16,24);

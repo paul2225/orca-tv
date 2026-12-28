@@ -120,6 +120,8 @@ public final class RemoteService extends Service {
                 return;
             }
             Log.i(TAG,"Battery "+(value[0]&255)+"%");
+            getSharedPreferences("dock",0).edit().putInt("battery",value[0]&255)
+                .putLong("batteryAt",System.currentTimeMillis()).apply();
             failures=0;
             close();
             schedule(PERIOD);
