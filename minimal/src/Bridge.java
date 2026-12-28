@@ -12,7 +12,7 @@ import java.util.Calendar;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
-/** Single paired shell transport. No network permissions, command strings or files exposed. */
+/** Shell-only channel for pairing, launcher preferences and fallback requests. */
 public final class Bridge extends ContentProvider {
     static final BlockingQueue<JSONObject> out=new ArrayBlockingQueue<>(1);
     static volatile Consumer<JSONObject> receive;
@@ -21,6 +21,15 @@ public final class Bridge extends ContentProvider {
     @Override public boolean onCreate(){return true;}
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
         if(Binder.getCallingUid()!=2000)throw new SecurityException();
+        if("r".equals(mode)&&("/layout".equals(uri.getPath())||"/schedule".equals(uri.getPath()))){
+            return openPipeHelper(uri,"application/json",null,null,(fd,u,t,b,o)->{
+                try(OutputStream stream=new ParcelFileDescriptor.AutoCloseOutputStream(fd)){
+                    String value="/layout".equals(u.getPath())?LayoutStore.snapshot(getContext()).toString():
+                        getContext().getSharedPreferences("runtime",0).getString("schedule","");
+                    stream.write(value.getBytes(StandardCharsets.UTF_8));
+                }catch(Exception ignored){}
+            });
+        }
         if("r".equals(mode)&&"/request".equals(uri.getPath())){
             return openPipeHelper(uri,"application/json",null,null,(fd,u,t,b,o)->{
                 try(OutputStream stream=new ParcelFileDescriptor.AutoCloseOutputStream(fd)){
@@ -39,7 +48,8 @@ public final class Bridge extends ContentProvider {
                 }catch(Exception ignored){}
             });
         }
-        if(!"/reply".equals(uri.getPath())||!("w".equals(mode)||"wt".equals(mode)))throw new SecurityException();
+        boolean settingsWrite="/settings".equals(uri.getPath());
+        if((!settingsWrite&&!"/reply".equals(uri.getPath()))||!("w".equals(mode)||"wt".equals(mode)))throw new SecurityException();
         try{
             ParcelFileDescriptor[] ends=ParcelFileDescriptor.createPipe();
             io.execute(()->{
@@ -53,6 +63,8 @@ public final class Bridge extends ContentProvider {
                     }
                     JSONObject reply=new JSONObject(data.toString("UTF-8"));
                     MAIN.post(()->{
+                        if(settingsWrite){LayoutStore.apply(getContext(),reply);return;}
+                        if(Panel.reply(reply))return;
                         if(reply.has("poolSize"))getContext().getSharedPreferences("dock",0).edit()
                             .putInt("poolSize",Math.max(0,Math.min(12,reply.optInt("poolSize")))).apply();
                         else if(reply.has("alert"))notifyUser(reply.optString("alert"));

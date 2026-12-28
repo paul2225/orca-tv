@@ -35,8 +35,13 @@ public final class Home extends Activity {
     private final SharedPreferences.OnSharedPreferenceChangeListener changes=(settings,key)->{
         if("batteryAt".equals(key)||"keepRemote".equals(key))showBattery();
         if("aerialHash".equals(key))resetIdle();
+        if("layoutChange".equals(key)&&this.root!=null)this.root.post(()->{
+            if(isDestroyed())return;
+            if(hasWindowFocus()&&!this.galleryMode&&this.moveFrom<0)recreate();
+            else layoutPending=true;
+        });
     };
-    private boolean galleryMode;
+    private boolean galleryMode,layoutPending;
     private ProgressBar watchBar;
     private Shelves shelves;
     private final Runnable checkNight=new Runnable(){
@@ -88,6 +93,12 @@ public final class Home extends Activity {
     private final Runnable idle=()->{if(hasWindowFocus()&&!galleryMode&&moveFrom<0)gallery();};
     private String feature(String key){
         return key!=null&&key.startsWith("@")&&!key.equals(XBOX)?key.substring(1):null;
+    }
+    static String pinTitle(String pin){
+        if(pin.equals(XBOX))return "Xbox";
+        if(pin.startsWith("@hdmi:"))return "HDMI";
+        for(int i=0;i<FEATURES.length;i++)if(pin.equals("@"+FEATURES[i]))return LABELS[i];
+        return "";
     }
     private void runFeature(String cmd){
         if(cmd.equals("album"))album.menu();else if(cmd.equals("quick"))quick();else hub.open(cmd);
@@ -311,18 +322,25 @@ public final class Home extends Activity {
     private void quick(){
         int n=batteryLevel();
         menu("Быстрый доступ"+(n<0?"":"    ·    Пульт "+n+"%"),new String[]{
-            "Таймер сна","Найти фильм или сериал","Источники HDMI","Освещение","Звук","Изображение","Заставка","Настройки телевизора"},i->{
+            "Таймер сна","Найти фильм или сериал","Источники HDMI","Панель поверх видео","Звук","Изображение","Заставка","Настройки телевизора"},i->{
             switch(i){
                 case 0:hub.open("timer");break;
                 case 1:hub.open("find");break;
                 case 2:inputs(false);break;
-                case 3:hub.open("lights");break;
+                case 3:overlay();break;
                 case 4:systemPanel(Settings.ACTION_SOUND_SETTINGS);break;
                 case 5:systemPanel(Settings.ACTION_DISPLAY_SETTINGS);break;
                 case 6:saver();break;
                 default:open(new Intent(Settings.ACTION_SETTINGS));
             }
         });
+    }
+    private void overlay(){
+        if(Settings.canDrawOverlays(this)){Panel.show(getApplicationContext());return;}
+        new AlertDialog.Builder(this).setTitle("Панель поверх видео")
+            .setMessage("Разрешите Orca TV показ поверх приложений. Затем открывайте панель с iPhone в разделе «Телевизор». Кнопки пульта не переназначаются.")
+            .setPositiveButton("Открыть настройки",(d,i)->open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))))
+            .setNegativeButton("Позже",null).show();
     }
     private void systemPanel(String action){
         try{startActivity(new Intent(action));}
@@ -410,6 +428,7 @@ public final class Home extends Activity {
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
         if(root!=null&&focus){
+            if(layoutPending&&!galleryMode&&moveFrom<0){layoutPending=false;recreate();return;}
             resetIdle();
             if(watchingPlex()){root.removeCallbacks(peek);root.postDelayed(peek,350);}
         }
@@ -427,7 +446,7 @@ public final class Home extends Activity {
         menu("Разделы Orca TV",LABELS,i->runFeature(FEATURES[i]));
     }
     private void options(){
-        menu("Orca TV  ·  0.6",new String[]{"Быстрый доступ","Пульт iPhone",toggleLabel(RemoteService.KEY,"Не усыплять пульт",false),"Разделы Orca TV","Настройки телевизора","Обои и альбом",
+        menu("Orca TV  ·  0.7",new String[]{"Быстрый доступ","Пульт iPhone",toggleLabel(RemoteService.KEY,"Не усыплять пульт",false),"Разделы Orca TV","Настройки телевизора","Обои и альбом",
                 "Внешний вид","Закрепить HDMI","Уведомления","Диагностика","Памятка"},i->{
             switch(i-3){
                 case -2:hub.open("remote");break;
@@ -645,6 +664,9 @@ public final class Home extends Activity {
         ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,rows){
             @Override public View getView(int pos,View recycled,ViewGroup parent){
                 TextView row=(TextView)super.getView(pos,recycled,parent);
+                row.setTextColor(new android.content.res.ColorStateList(
+                    new int[][]{{android.R.attr.state_selected},{android.R.attr.state_pressed},{}},
+                    new int[]{0xff132036,0xff132036,0xffe6eff9}));
                 row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 row.setPadding(px(32),0,px(24),0);
                 row.setMinHeight(px(78));
@@ -663,12 +685,18 @@ public final class Home extends Activity {
                 return row;
             }
         };
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(label)
+        TextView heading=new TextView(this);
+        heading.setText(label);heading.setTextColor(0xffbbdcfa);heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(28));
+        heading.setPadding(px(38),px(28),px(32),px(20));
+        AlertDialog dialog=new AlertDialog.Builder(this).setCustomTitle(heading)
                 .setAdapter(adapter,(d,i)->onPick.accept(i)).create();
         dialog.show();
+        ListView list=dialog.getListView();
+        list.setSelector(Panel.background(0xffe3f2ff,px(18)));list.setDivider(null);
+        list.setPadding(px(12),0,px(12),px(18));
         Window window=dialog.getWindow();
         GradientDrawable bg=new GradientDrawable();
-        bg.setColor(0xf51a202c);bg.setCornerRadius(px(30));
+        bg.setColor(0xf5142133);bg.setCornerRadius(px(30));
         window.setBackgroundDrawable(bg);window.setDimAmount(.42f);
         window.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         WindowManager.LayoutParams lp=window.getAttributes();

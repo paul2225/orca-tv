@@ -73,7 +73,7 @@ final class Hub {
             }
         };
         try{
-            Bridge.out.offer(new JSONObject().put("cmd","shelves").put("id",id));
+            LocalApi.send(home,new JSONObject().put("cmd","shelves").put("id",id),()->id.equals(pending));
             ui.postDelayed(()->{if(id.equals(pending))cancel();},12000);
         }catch(JSONException ex){cancel();}
     }
@@ -147,7 +147,7 @@ final class Hub {
         };
         try{
             Bridge.out.clear();
-            Bridge.out.offer(new JSONObject().put("cmd",cmd).put("text",text).put("id",id));
+            LocalApi.send(home,new JSONObject().put("cmd",cmd).put("text",text).put("id",id),()->id.equals(pending));
         }catch(JSONException ex){cancel();return;}
         ui.postDelayed(()->{
             if(id.equals(pending)){
@@ -165,7 +165,7 @@ final class Hub {
         LinearLayout row=new LinearLayout(home);
         int pad=home.px(32);
         row.setPadding(pad,pad,pad,pad);
-        GradientDrawable bg=new GradientDrawable();bg.setColor(0xf6161e2c);bg.setCornerRadius(pad);
+        GradientDrawable bg=new GradientDrawable();bg.setColor(0xf5142133);bg.setCornerRadius(pad);
         row.setBackground(bg);
         if(art!=null){
             ImageView image=new ImageView(home);image.setImageBitmap(art);
@@ -215,7 +215,7 @@ final class Hub {
             int tint=new int[]{0xff413527,0xff29384c,0xff243f3d}[i%3];
             button.setOnFocusChangeListener((v,f)->{
                 GradientDrawable shape=new GradientDrawable();
-                shape.setColor(f?Color.WHITE:card?tint:0x18ffffff);shape.setCornerRadius(card?pad*.66f:pad/3f);
+                shape.setColor(f?0xffe3f2ff:card?tint:0x0dffffff);shape.setCornerRadius(pad*.6f);
                 v.setBackground(shape);button.setTextColor(f?0xff131924:Color.WHITE);
                 if(button.getCompoundDrawables()[0]!=null)
                     button.getCompoundDrawables()[0].setTint(f?0xff131924:0xffe6edf9);
